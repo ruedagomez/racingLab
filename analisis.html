@@ -1910,6 +1910,8 @@ window.generarInforme = async function(n){
     data.datos = snap2.datos;
     data.convocatorias = snap2.convocatorias;
     data.datosMeta = snap2.meta;
+    try{ const rv = await videosRecientesRival(j.clubId, n); fusionarVideosVistos(data, rv.items); }
+    catch(e){ console.error('[Generar] vídeos', e); }
     data.updatedAt = new Date().toISOString(); data.updatedBy = ANALISTA;
     await setDoc(doc(db,'analisisInformes',iid), data);
     toast(st ? `Informe J${n} generado con datos hasta J${st.hastaJornada}`
@@ -2200,6 +2202,57 @@ window.guardarClip = function(bkey, idx){
   document.getElementById(`clips-${bkey}`).innerHTML = clipListHtml(bkey);
   toast('Enlace del clip actualizado');
 };
+/* ── Vídeos de los últimos partidos del rival, desde las actas ──────────
+   Jürgen (cargar_videos.py) guarda en cada acta 'videos':[{etiqueta,url}].
+   Aquí se leen los de los últimos `max` partidos del rival jugados ANTES de
+   la jornada del informe. Nunca pisa lo puesto a mano: solo añade los
+   enlaces que aún no estén (se comparan sin la cola ?rlkey=…). */
+const urlBase = u => String(u||'').split('?')[0].trim();
+async function videosRecientesRival(clubId, jornadaInforme, max=8){
+  const col = collection(db,'actas');
+  const [a,b] = await Promise.all([
+    getDocs(query(col, where('temporada','==',TEMPORADA), where('equipo_local','==',clubId))),
+    getDocs(query(col, where('temporada','==',TEMPORADA), where('equipo_visitante','==',clubId))),
+  ]);
+  const todas = [...a.docs, ...b.docs].map(d=>d.data())
+    .filter(x => (parseInt(x.jornada)||0) < jornadaInforme)
+    .sort((x,y)=> (parseInt(y.jornada)||0) - (parseInt(x.jornada)||0))
+    .slice(0, max);
+  const nombre = (id, def) => (clubById(id)?.name) || def || id;
+  const items = [], sinVideo = [];
+  todas.forEach(x=>{
+    const j = parseInt(x.jornada)||0;
+    const base = `J${j} · ${nombre(x.equipo_local, x.nombre_local)} ${x.goles_local??''}-${x.goles_visitante??''} ${nombre(x.equipo_visitante, x.nombre_visitante)}`;
+    const vids = (x.videos||[]).filter(v=>v && v.url);
+    if(!vids.length){ sinVideo.push(`J${j}`); return; }
+    vids.forEach(v=> items.push({ label: vids.length>1 && v.etiqueta ? `${base} · ${v.etiqueta}` : base, url: v.url, jornada: j }));
+  });
+  return { items, sinVideo, partidos: todas.length };
+}
+function fusionarVideosVistos(inf, items){
+  if(!inf.videosVistos) inf.videosVistos = [];
+  const hay = new Set(inf.videosVistos.map(v=>urlBase(v.url)));
+  let n = 0;
+  items.forEach(it=>{
+    if(hay.has(urlBase(it.url))) return;
+    inf.videosVistos.push({ label: it.label, url: it.url });
+    hay.add(urlBase(it.url)); n++;
+  });
+  return n;
+}
+window.traerVideosRival = async function(){
+  if(!currentInforme) return;
+  const btn = document.getElementById('vl-auto'); if(btn){ btn.disabled = true; }
+  try{
+    const r = await videosRecientesRival(currentInforme.clubId, currentInforme.jornada);
+    const n = fusionarVideosVistos(currentInforme, r.items);
+    document.getElementById('videolinks-list').innerHTML = videoLinksListHtml();
+    toast(n ? `${n} vídeo(s) añadidos de ${r.partidos} partidos${r.sinVideo.length?` · sin vídeo: ${r.sinVideo.join(', ')}`:''} — recuerda guardar`
+             : r.items.length ? 'Ya estaban todos los vídeos de sus últimos partidos'
+             : `Ninguno de sus últimos ${r.partidos} partidos tiene vídeo enlazado (¿falta lanzar cargar_videos.py?)`);
+  }catch(e){ console.error('[traerVideosRival]', e); toast('No se pudieron leer los vídeos de las actas'); }
+  if(btn){ btn.disabled = false; }
+};
 function videoLinksListHtml(){
   const links = currentInforme.videosVistos || [];
   return links.map((v,idx)=>`
@@ -2458,6 +2511,7 @@ function renderEditor(){
       <input id="vl-url" placeholder="URL directa del vídeo (Veo, YouTube, Hudl, Dropbox…)"/>
       <button class="btn btn-ghost btn-sm" onclick="addVideoLink()">+ Vídeo</button>
     </div>
+    <div style="margin-top:8px;"><button id="vl-auto" class="btn btn-ghost btn-sm" onclick="traerVideosRival()">↻ Traer vídeos de sus últimos 8 partidos (desde las actas)</button></div>
   </div>`;
   html += taBlock('ta-contexto','Contexto / Situación del rival','Dinámica, necesidad, bajas, entorno. Una idea por línea.',arrToLines(inf.contexto));
   html += `<div class="ed-block" id="dp-block">
@@ -2667,6 +2721,8 @@ window.confirmRecargar = async function(){
   currentInforme.datos.patronesRaw = snap2.datos.patronesRaw;
   currentInforme.datos.rankingsPos = snap2.datos.rankingsPos;
   currentInforme.datosMeta = { ...snap2.meta, camposEditados: editados };
+  try{ const rv = await videosRecientesRival(currentInforme.clubId, currentInforme.jornada); fusionarVideosVistos(currentInforme, rv.items); }
+  catch(e){ console.error('[Recargar] vídeos', e); }
   closeModal('recModal');
   renderEditor();
 
