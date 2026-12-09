@@ -1912,6 +1912,8 @@ window.generarInforme = async function(n){
     data.datosMeta = snap2.meta;
     try{ const rv = await videosRecientesRival(j.clubId, n); fusionarVideosVistos(data, rv.items); }
     catch(e){ console.error('[Generar] vídeos', e); }
+    try{ const sv = await sancionesVigentesRival(j.clubId, n); aplicarSancionesComite(data, sv.vigentes); }
+    catch(e){ console.error('[Generar] sanciones', e); }
     data.updatedAt = new Date().toISOString(); data.updatedBy = ANALISTA;
     await setDoc(doc(db,'analisisInformes',iid), data);
     toast(st ? `Informe J${n} generado con datos hasta J${st.hastaJornada}`
@@ -1963,6 +1965,7 @@ function conservarAvisos(nuevas, previas){
     if(p.sancionado) o.sancionado = true;
     if(p.sinCruzar)  o.sinCruzar  = true;
     if(p.expulsionTipo) o.expulsionTipo = p.expulsionTipo;
+    if(p.sancionComite) o.sancionComite = p.sancionComite;
     if(p.dorsalVariable) o.dorsalVariable = true;
     return o;
   });
@@ -2207,6 +2210,88 @@ window.guardarClip = function(bkey, idx){
    Aquí se leen los de los últimos `max` partidos del rival jugados ANTES de
    la jornada del informe. Nunca pisa lo puesto a mano: solo añade los
    enlaces que aún no estén (se comparan sin la cola ?rlkey=…). */
+/* ── Sanciones del Comité (Pier Luigi) en el informe ────────────────────
+   El motor (R10) solo marca baja al expulsado en el ÚLTIMO partido del rival:
+   si entre la expulsión y la resolución del Comité se juega otro partido
+   (J14 viernes, J15 martes, resolución el jueves → cumple en J16), el motor
+   lo da por cumplido. Aquí se lee la colección `sanciones` y se marca baja a
+   quien tenga una suspensión que aún no haya cumplido en la jornada del
+   informe. Cumplidos = jornadas del calendario con fecha POSTERIOR al Comité
+   y anteriores a la del informe. Solo suspensiones con partidos > 0; las que
+   el agente no supo interpretar (partidos=null) solo se cuentan y se avisan. */
+const CLUB_POR_NOMBRE_RFAF = {
+  'a.d. ceuta f.c.':'ceuta-b', 'atletico onubense':'onubense', 'bollullos c.f.':'bollullos',
+  'c.d. egabrense':'egabrense', 'c.d. pozoblanco':'pozoblanco', 'c.d. utrera':'utrera',
+  'cadiz c.f., s.a.d.':'cadiz-b', 'chiclana c.f.':'chiclana', 'conil c.f.':'conil',
+  'cordoba c.f.':'cordoba-b', 'dos hermanas club de futbol 1971':'dos-hermanas',
+  'racing club portuense':'racing', 'real balompedica linense':'linense',
+  'real betis balompie s.a.d.':'betis-c', 'san roque de lepe c.d., s.a.d.':'san-roque',
+  'sevilla f.c., s.a.d.':'sevilla-c', 'u.d. tomares':'tomares', 'xerez deportivo f.c.':'xerez-dfc',
+};
+const fechaComiteISO = f => { const m=/^(\d{2})-(\d{2})-(\d{4})$/.exec(String(f||'')); return m?`${m[3]}-${m[2]}-${m[1]}`:null; };
+const bolsaNombre = n => normNombre(String(n||'').replace(/[,.]/g,' ')).split(' ').filter(x=>x.length>1);
+function mismaPersona(a, b){
+  const sa = new Set(bolsaNombre(a)), sb = new Set(bolsaNombre(b));
+  if(!sa.size || !sb.size) return false;
+  const [peq, gr] = sa.size<=sb.size ? [sa,sb] : [sb,sa];
+  return peq.size>=2 && [...peq].every(t=>gr.has(t));
+}
+async function sancionesVigentesRival(clubId, jornadaInforme){
+  const snap = await getDocs(query(collection(db,'sanciones'), where('temporada','==',TEMPORADA)));
+  const todas = snap.docs.map(d=>d.data());
+  const delClub = todas.filter(s => CLUB_POR_NOMBRE_RFAF[s.club_norm] === clubId);
+  const maxJornadaCargada = Math.max(0, ...todas.map(s=>parseInt(s.jornada)||0));
+  const vigentes = []; let sinInterpretar = 0;
+  delClub.forEach(s=>{
+    if(s.destinatario==='club' || s.es_amonestacion) return;
+    if(!(parseInt(s.jornada) < jornadaInforme)) return;
+    const partidos = parseInt(s.partidos);
+    if(s.partidos==null || isNaN(partidos)){ if(s.requiereRevision) sinInterpretar++; return; }
+    if(partidos <= 0) return;
+    const f = fechaComiteISO(s.fecha_comite);
+    if(!f) return;
+    const cumplidos = JORNADA_DATES.filter((d,i)=> (i+1) < jornadaInforme && d > f).length;
+    const restan = partidos - cumplidos;
+    if(restan > 0) vigentes.push({ persona:s.persona, destinatario:s.destinatario, partidos, restan,
+      fecha_comite:s.fecha_comite, motivo:s.motivo_corto||'', jornada:parseInt(s.jornada) });
+  });
+  return { vigentes, sinInterpretar, maxJornadaCargada };
+}
+function aplicarSancionesComite(inf, vigentes){
+  const d = inf.datos || (inf.datos = {});
+  let marcados = 0;
+  vigentes.forEach(s=>{
+    const esStaff = s.destinatario==='tecnico';
+    const lista = esStaff ? (d.tarjetasStaff || (d.tarjetasStaff=[])) : (d.tarjetasJugadores || (d.tarjetasJugadores=[]));
+    let t = lista.find(x=>mismaPersona(x.nombre, s.persona));
+    if(!t){
+      t = esStaff ? { nombre:s.persona, cargo:'', amarillas:'0', dobles:'0', rojas:'0' }
+                  : { dorsal:'', nombre:s.persona, amarillas:'0', dobles:'0', rojas:'0', sinCruzar:false, dorsalVariable:false };
+      lista.push(t);
+    }
+    if(!t.sancionado) marcados++;
+    t.sancionado = true;
+    t.sancionComite = { partidos:s.partidos, restan:s.restan, fecha:s.fecha_comite, motivo:s.motivo };
+  });
+  return marcados;
+}
+window.traerSancionesComite = async function(){
+  if(!currentInforme) return;
+  const btn = document.getElementById('sc-auto'); if(btn) btn.disabled = true;
+  try{
+    const r = await sancionesVigentesRival(currentInforme.clubId, currentInforme.jornada);
+    const n = aplicarSancionesComite(currentInforme, r.vigentes);
+    const tj = document.getElementById('ta-tarjJug'), ts = document.getElementById('ta-tarjStaff');
+    if(tj) tj.value = tableToLines(currentInforme.datos.tarjetasJugadores, COLS_TARJ_JUG);
+    if(ts) ts.value = tableToLines(currentInforme.datos.tarjetasStaff, COLS_TARJ_STAFF);
+    const nombres = r.vigentes.map(s=>s.persona).join(', ');
+    toast(r.vigentes.length
+      ? `${r.vigentes.length} sancionado(s) del Comité: ${nombres}${n?'':' (ya estaban marcados)'} — recuerda guardar`
+      : `Sin suspensiones vigentes del Comité para este partido · sanciones cargadas hasta J${r.maxJornadaCargada}`
+        + (r.sinInterpretar?` · ⚠ ${r.sinInterpretar} sin interpretar (revísalas en Actas → Sanciones)`:''));
+  }catch(e){ console.error('[traerSancionesComite]', e); toast('No se pudieron leer las sanciones'); }
+  if(btn) btn.disabled = false;
+};
 const urlBase = u => String(u||'').split('?')[0].trim();
 async function videosRecientesRival(clubId, jornadaInforme, max=8){
   const col = collection(db,'actas');
@@ -2511,7 +2596,8 @@ function renderEditor(){
       <input id="vl-url" placeholder="URL directa del vídeo (Veo, YouTube, Hudl, Dropbox…)"/>
       <button class="btn btn-ghost btn-sm" onclick="addVideoLink()">+ Vídeo</button>
     </div>
-    <div style="margin-top:8px;"><button id="vl-auto" class="btn btn-ghost btn-sm" onclick="traerVideosRival()">↻ Traer vídeos de sus últimos 8 partidos (desde las actas)</button></div>
+    <div style="margin-top:8px;"><button id="vl-auto" class="btn btn-ghost btn-sm" onclick="traerVideosRival()">↻ Traer vídeos de sus últimos 8 partidos (desde las actas)</button>
+      <button id="sc-auto" class="btn btn-ghost btn-sm" onclick="traerSancionesComite()">⛔ Traer sanciones del Comité (bajas para este partido)</button></div>
   </div>`;
   html += taBlock('ta-contexto','Contexto / Situación del rival','Dinámica, necesidad, bajas, entorno. Una idea por línea.',arrToLines(inf.contexto));
   html += `<div class="ed-block" id="dp-block">
@@ -2723,6 +2809,8 @@ window.confirmRecargar = async function(){
   currentInforme.datosMeta = { ...snap2.meta, camposEditados: editados };
   try{ const rv = await videosRecientesRival(currentInforme.clubId, currentInforme.jornada); fusionarVideosVistos(currentInforme, rv.items); }
   catch(e){ console.error('[Recargar] vídeos', e); }
+  try{ const sv = await sancionesVigentesRival(currentInforme.clubId, currentInforme.jornada); aplicarSancionesComite(currentInforme, sv.vigentes); }
+  catch(e){ console.error('[Recargar] sanciones', e); }
   closeModal('recModal');
   renderEditor();
 
@@ -3294,7 +3382,10 @@ function heroHtml(inf, d, club, shield){
   </section>`;
 }
 function tipoExpulsion(t){
-  return t.expulsionTipo==='doble' ? 'doble amarilla' : t.expulsionTipo==='roja' ? 'roja directa' : 'expulsión';
+  if(t.expulsionTipo==='doble') return 'doble amarilla';
+  if(t.expulsionTipo==='roja')  return 'roja directa';
+  if(t.sancionComite) return 'sanción del Comité';
+  return 'expulsión';
 }
 
 const MAX_GOLEADORES = 6, MAX_TARJETAS = 8;
