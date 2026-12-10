@@ -228,6 +228,14 @@ img,svg,video{max-width:100%;}
 .ed-block-title{font-family:var(--f-display);font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px;margin-bottom:4px;}
 .ed-block-title::before{content:'';display:block;width:3px;height:16px;background:var(--r);border-radius:2px;}
 .ed-hint{font-size:11px;color:var(--faint);margin-bottom:9px;}
+.alt-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 10px;border:1px solid var(--bdr);border-radius:8px;margin-bottom:6px;background:var(--wh);}
+.alt-item small{grid-column:1;font-size:11px;color:var(--faint);}
+.alt-x{grid-row:1/3;grid-column:2;border:1px solid var(--bdr);background:var(--wh);border-radius:6px;padding:4px 9px;cursor:pointer;font-size:12px;}
+.alt-x:hover{border-color:#c0392b;color:#c0392b;}
+.alt-add{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;}
+.alt-add select{padding:7px 9px;border:1px solid var(--bdr);border-radius:8px;font-size:12.5px;background:var(--wh);max-width:100%;}
+.sal-dest{padding:6px 8px;border:1px solid var(--bdr);border-radius:7px;font-size:12px;background:var(--wh);}
+.sal-row2{grid-column:3;display:flex;gap:6px;flex-wrap:wrap;}
 .sal-count{margin-left:auto;font-family:var(--f-mono);font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:20px;background:var(--bg);border:1px solid var(--bdr);color:var(--mid);}
 .sal-count.on{background:rgba(128,138,160,.16);color:var(--ink,#222);}
 .sal-sug{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 12px;padding:9px 11px;border:1px dashed var(--bdr);border-radius:8px;background:var(--bg);font-size:11.5px;color:var(--mid);}
@@ -242,7 +250,7 @@ img,svg,video{max-width:100%;}
 .sal-item .sal-n{font-size:13px;font-weight:600;min-width:0;}
 .sal-item .sal-n small{display:block;font-weight:400;font-size:11px;color:var(--faint);margin-top:1px;}
 .sal-item.on .sal-n{color:var(--mid);}
-.sal-nota-in{grid-column:3;width:100%;padding:6px 9px;border:1px solid var(--bdr);border-radius:7px;font-size:12px;background:var(--wh);}
+.sal-nota-in{flex:1 1 180px;min-width:0;padding:6px 9px;border:1px solid var(--bdr);border-radius:7px;font-size:12px;background:var(--wh);}
 .sw{position:relative;display:inline-block;width:38px;height:22px;}
 .sw input{opacity:0;width:0;height:0;}
 .sw span{position:absolute;inset:0;border-radius:22px;background:#c9ccd3;transition:background .15s;cursor:pointer;}
@@ -423,6 +431,10 @@ body.modo-compartido .inf-sidebar{padding-top:8px;}
 tr.sal-row td{opacity:.55;transition:opacity .15s;}
 tr.sal-row:hover td{opacity:.9;}
 li.prow.sal,.lu-player.sal{opacity:.55;}
+.pill-alta{display:inline-flex;align-items:center;margin-left:7px;padding:1px 7px;border-radius:20px;font-family:var(--f-mono);font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0f766e;background:rgba(15,118,110,.11);border:1px solid rgba(15,118,110,.4);vertical-align:middle;white-space:nowrap;}
+tr.alt-row td{background:rgba(15,118,110,.045);}
+tr.alt-row td:first-child{box-shadow:inset 3px 0 0 rgba(15,118,110,.55);}
+.alt-sub{display:block;font-size:10.5px;font-weight:400;color:var(--i-muted);margin-top:1px;}
 .sal-sep td{padding:12px 10px 6px;font-family:var(--f-mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--i-muted);border-top:1px dashed var(--i-border2);}
 .sal-nota{display:block;font-size:10.5px;font-weight:400;color:var(--i-muted);margin-top:1px;}
 .sal-resumen{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;font-size:12px;color:var(--i-muted);padding:2px 2px 12px;}
@@ -1892,7 +1904,8 @@ function plantillaInforme(j){
     sistema: '', dropboxFolder: '', dropboxPath: '',
     colorRival: (club && club.color) || '',
     visionado: [], videosVistos: [], contexto: [],
-    bajas: [],   // jugadores del rival que ya no están en el equipo: [{nombre, nota}]
+    bajas: [],   // salidas del rival: [{nombre, nota, destinoClub, desdeJornada}]
+    altas: [],   // llegados de otros clubes del grupo, con sus stats allí (copia: la vista compartida solo lee el informe)
     bloques,
     convocatorias: [],
     datos: emptyDatos(),
@@ -1945,6 +1958,8 @@ window.generarInforme = async function(n){
     data.datosMeta = snap2.meta;
     try{ const rv = await videosRecientesRival(j.clubId, n); fusionarVideosVistos(data, rv.items); }
     catch(e){ console.error('[Generar] vídeos', e); }
+    try{ data.jornada = data.jornada || n; await sincronizarSalidasAltas(data); }
+    catch(e){ console.error('[Generar] salidas/altas', e); }
     try{ const sv = await sancionesVigentesRival(j.clubId, n); aplicarSancionesComite(data, sv.vigentes); }
     catch(e){ console.error('[Generar] sanciones', e); }
     data.updatedAt = new Date().toISOString(); data.updatedBy = ANALISTA;
@@ -2275,7 +2290,88 @@ function mismaPersona(a, b){
    Se pinta con BAJAS_VISTA, que fija quien renderiza el informe o el editor. */
 let BAJAS_VISTA = [];
 const bajaDe = nombre => (BAJAS_VISTA||[]).find(b => mismaPersona(b.nombre, nombre)) || null;
-const pillSalida = b => `<span class="pill-salida" title="Ya no está en el equipo${b&&b.nota?': '+esc(b.nota):''}">Salida</span>`;
+const clubNombre = id => (CLUBS.find(c=>c.id===id)||{}).name || id || '';
+const destinoTxt = b => b ? [b.destinoClub ? '→ '+clubNombre(b.destinoClub) : '', b.nota||''].filter(Boolean).join(' · ') : '';
+const pillSalida = b => `<span class="pill-salida" title="Ya no está en el equipo${destinoTxt(b)?': '+esc(destinoTxt(b)):''}">Salida${b&&b.destinoClub?' → '+esc((CLUBS.find(c=>c.id===b.destinoClub)||{}).short||''):''}</span>`;
+/* Altas: jugadores llegados de otro club del grupo. Traen sus tarjetas
+   (las amarillas acumuladas cuentan para sanciones aunque cambien de club). */
+let ALTAS_VISTA = [];
+const altaDe = nombre => (ALTAS_VISTA||[]).find(a => mismaPersona(a.nombre, nombre)) || null;
+const pillAlta = a => `<span class="pill-alta" title="Llegó de ${esc(a.origenNombre||clubNombre(a.origenClub))}">Alta ← ${esc((CLUBS.find(c=>c.id===a.origenClub)||{}).short||a.origenNombre||'')}</span>`;
+/* Igualdad exacta de personas (mismas palabras, en cualquier orden): para cruzar clubes, donde un falso positivo por homónimo sería peor que perder un cruce. */
+const mismaPersonaExacta = (a,b) => { const x = bolsaNombre(a).sort().join(' '), y = bolsaNombre(b).sort().join(' '); return !!x && x===y; };
+/* Salidas guardadas POR CLUB: se marcan una vez y valen para todos los informes de ese rival. */
+const salidasRef = id => doc(db,'rivals',id,'analysis','salidas');
+async function cargarSalidasClub(id){
+  try{ const sn = await getDoc(salidasRef(id)); return sn.exists() ? (sn.data().items||[]) : []; }
+  catch(e){ console.error('[salidas]', id, e); return []; }
+}
+async function guardarSalidasClub(id, items){
+  await setDoc(salidasRef(id), { items, updatedAt:new Date().toISOString(), updatedBy:ANALISTA });
+}
+async function upsertSalidaClub(clubId, item){
+  const items = await cargarSalidasClub(clubId);
+  const i = items.findIndex(x=>mismaPersonaExacta(x.nombre, item.nombre));
+  if(i>=0) items[i] = { ...items[i], ...item }; else items.push(item);
+  await guardarSalidasClub(clubId, items);
+}
+async function quitarSalidaClub(clubId, nombre){
+  const items = await cargarSalidasClub(clubId);
+  const rest = items.filter(x=>!mismaPersonaExacta(x.nombre, nombre));
+  if(rest.length !== items.length) await guardarSalidasClub(clubId, rest);
+}
+let RS_CACHE = null;
+async function todosRivalStats(forzar){
+  if(RS_CACHE && !forzar) return RS_CACHE;
+  const sn = await getDocs(collection(db,'rivalStats'));
+  RS_CACHE = {}; sn.docs.forEach(d=>{ RS_CACHE[d.id] = d.data(); });
+  return RS_CACHE;
+}
+async function calcularAltas(clubId, jornada){
+  const rs = await todosRivalStats();
+  const out = [];
+  await Promise.all(CLUBS.filter(c=>c.id!==clubId).map(async c=>{
+    const items = await cargarSalidasClub(c.id);
+    items.filter(x=>x.destinoClub===clubId && (parseInt(x.desdeJornada)||0) <= jornada).forEach(x=>{
+      const f = (rs[c.id]?.plantillaMinutos||[]).find(q=>mismaPersonaExacta(q.nombre, x.nombre));
+      const n = v => parseInt(v)||0;
+      out.push({ nombre:x.nombre, origenClub:c.id, origenNombre:c.name, desdeJornada:n(x.desdeJornada), nota:x.nota||'',
+        dorsal:f?.dorsalHabitual||'', minutos:n(f?.minutos), convocatorias:n(f?.convocatorias), titularidades:n(f?.titularidades),
+        goles:n(f?.goles), amarillas:n(f?.amarillas), dobles:n(f?.dobles), rojas:n(f?.rojas), sinFicha:!f });
+    });
+  }));
+  return out.sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre)));
+}
+/* Trae al informe lo guardado por club: salidas (con desdeJornada ≤ la del informe) y altas. No pisa lo ya marcado en el informe. */
+async function sincronizarSalidasAltas(inf){
+  const items = await cargarSalidasClub(inf.clubId);
+  if(!Array.isArray(inf.bajas)) inf.bajas = [];
+  items.forEach(x=>{
+    if((parseInt(x.desdeJornada)||0) <= inf.jornada && !inf.bajas.some(b=>mismaPersonaExacta(b.nombre, x.nombre))) inf.bajas.push({ ...x });
+  });
+  inf.altas = await calcularAltas(inf.clubId, inf.jornada);
+}
+/* Misma persona en las fichas de dos clubes = posible traspaso dentro del grupo. La dirección se deduce de en cuál aparece en las convocatorias más recientes. */
+function detectarTraspasos(inf, rs){
+  const out = [];
+  const miId = inf.clubId;
+  const ultima = (st, nombre) => { let m = 0;
+    (st?.convocatorias||[]).forEach(c=>{ if([...(c.titulares||[]), ...(c.suplentes||[])].some(x=>mismaPersonaExacta(x.nombre, nombre))) m = Math.max(m, parseJornadaNum(c.jornada)||0); });
+    return m; };
+  (rs[miId]?.plantillaMinutos||[]).forEach(p=>{
+    CLUBS.forEach(c=>{
+      if(c.id===miId) return;
+      const o = (rs[c.id]?.plantillaMinutos||[]).find(q=>mismaPersonaExacta(q.nombre, p.nombre));
+      if(!o) return;
+      const jm = ultima(rs[miId], p.nombre), jo = ultima(rs[c.id], p.nombre);
+      if(jm === jo) return;   // sin pistas suficientes
+      out.push({ nombre: jm>jo ? o.nombre : p.nombre, dir: jm>jo ? 'alta' : 'salida', otro:c.id });
+    });
+  });
+  return out.filter(t => t.dir==='alta'
+      ? !(inf.altas||[]).some(a=>mismaPersonaExacta(a.nombre, t.nombre))
+      : !(inf.bajas||[]).some(b=>mismaPersonaExacta(b.nombre, t.nombre)));
+}
 async function sancionesVigentesRival(clubId, jornadaInforme){
   const snap = await getDocs(query(collection(db,'sanciones'), where('temporada','==',TEMPORADA)));
   const todas = snap.docs.map(d=>d.data());
@@ -2301,6 +2397,7 @@ function aplicarSancionesComite(inf, vigentes){
   const d = inf.datos || (inf.datos = {});
   let marcados = 0;
   vigentes.forEach(s=>{
+    if(s.destinatario!=='tecnico' && (inf.bajas||[]).some(b=>mismaPersona(b.nombre, s.persona))) return;   // ya no está en este club
     const esStaff = s.destinatario==='tecnico';
     const lista = esStaff ? (d.tarjetasStaff || (d.tarjetasStaff=[])) : (d.tarjetasJugadores || (d.tarjetasJugadores=[]));
     let t = lista.find(x=>mismaPersona(x.nombre, s.persona));
@@ -2365,7 +2462,8 @@ function fusionarVideosVistos(inf, items){
   });
   return n;
 }
-/* ── Editor: salidas del equipo rival ─────────────────────────────────── */
+/* ── Editor: salidas y altas del equipo rival ────────────────────────── */
+const attr = v => esc(JSON.stringify(v));
 function sugerenciasSalida(inf){
   const convs = [...(inf.convocatorias||[])]
     .filter(c => ((c.titulares||[]).length + (c.suplentes||[]).length) >= 14)
@@ -2376,6 +2474,9 @@ function sugerenciasSalida(inf){
     (parseInt(p.convocatorias)||0) >= 3 && !bajaDe(p.nombre) &&
     !todos.some(x => mismaPersona(x.nombre, p.nombre)));
 }
+function opcionesClubes(sel, vacio){
+  return `<option value="">${esc(vacio)}</option>` + CLUBS.filter(c=>c.id!==currentInforme.clubId).map(c=>`<option value="${esc(c.id)}"${c.id===sel?' selected':''}>${esc(c.name)}</option>`).join('');
+}
 function salidasEditorHtml(inf){
   const rows = inf.datos.plantillaMinutos || [];
   const n = (inf.bajas||[]).length;
@@ -2385,7 +2486,7 @@ function salidasEditorHtml(inf){
   } else {
     const sug = sugerenciasSalida(inf).slice(0,10);
     cuerpo = `${sug.length ? `<div class="sal-sug"><span>Sin convocar en las 4 últimas jornadas:</span>
-        ${sug.map(p=>`<button type="button" class="sal-chip" onclick="marcarSalidaNombre(${JSON.stringify(p.nombre).replace(/"/g,'&quot;')})" title="Pulsa para marcarlo como salida">${esc(fmtNombre(p.nombre))}</button>`).join('')}
+        ${sug.map(p=>`<button type="button" class="sal-chip" onclick="marcarSalidaNombre(${attr(p.nombre)})" title="Pulsa para marcarlo como salida">${esc(fmtNombre(p.nombre))}</button>`).join('')}
         <span style="flex-basis:100%;font-size:10.5px;color:var(--faint)">Es solo un indicio: puede ser una salida, una lesión o una decisión técnica. Confírmalo antes de marcarlo.</span></div>` : ''}
       <input class="sal-filtro" type="search" placeholder="Buscar jugador…" oninput="filtrarSalidas(this.value)"/>
       <div class="sal-list">${rows.map((p,i)=>{
@@ -2395,13 +2496,36 @@ function salidasEditorHtml(inf){
           <label class="sw" title="${on?'Quitar la marca de salida':'Marcar como salida'}"><input type="checkbox" ${on?'checked':''} onchange="toggleSalida(${i},this.checked)"/><span></span></label>
           <span class="sal-d">${esc(p.dorsalHabitual||'—')}</span>
           <span class="sal-n">${esc(fmtNombre(p.nombre))}${on?pillSalida(b):''}<small>${meta}</small></span>
-          ${on?`<input class="sal-nota-in" value="${esc(b.nota||'')}" maxlength="80" placeholder="Destino o motivo (opcional): «Xerez DFC», «cedido»…" oninput="notaSalida(${i},this.value)"/>`:''}
+          ${on?`<div class="sal-row2">
+              <select class="sal-dest" onchange="destinoSalida(${i},this.value)" title="Club del grupo al que se fue: allí contará con sus tarjetas">${opcionesClubes(b.destinoClub||'', 'Destino: fuera del grupo / desconocido')}</select>
+              <input class="sal-nota-in" value="${esc(b.nota||'')}" maxlength="80" placeholder="Nota (opcional): «cedido», «lesión larga»…" oninput="notaSalida(${i},this.value)"/></div>`:''}
         </div>`;}).join('')}</div>`;
   }
   return `<div class="ed-block" id="sal-card">
     <div class="ed-block-title">↗ Salidas del equipo rival <span class="sal-count${n?' on':''}">${n} ${n===1?'salida':'salidas'}</span></div>
-    <div class="ed-hint">Quien ya no está en la plantilla conserva todos sus números en el informe, pero sale atenuado y con la etiqueta «Salida». Se guarda con el informe (botón Guardar).</div>
+    <div class="ed-hint">Quien ya no está conserva todos sus números, pero sale al final de la plantilla, atenuado y con la etiqueta «Salida». <b>Se guarda por club</b>: la marca vale para los siguientes informes de este rival.</div>
     ${cuerpo}</div>`;
+}
+function altasEditorHtml(inf){
+  const altas = inf.altas || [];
+  const rs = RS_CACHE;
+  let sug = '', add = '';
+  if(rs){
+    const tr = detectarTraspasos(inf, rs);
+    if(tr.length) sug = `<div class="sal-sug"><span>Detectado en las actas de dos clubes:</span>
+      ${tr.map(t=>`<button type="button" class="sal-chip" onclick="confirmarTraspaso(${attr(t)})" title="Pulsa para confirmar">${esc(fmtNombre(t.nombre))} · ${t.dir==='alta'?'viene de':'ahora en'} ${esc(clubNombre(t.otro))}</button>`).join('')}
+      <span style="flex-basis:100%;font-size:10.5px;color:var(--faint)">Cruce por nombre completo. Confírmalo tú: un homónimo daría un falso positivo.</span></div>`;
+    add = `<div class="alt-add"><select id="alt-club" onchange="altaClubCambio(this.value)">${opcionesClubes('', 'Club de origen…')}</select>
+      <select id="alt-jug"><option value="">Jugador…</option></select>
+      <button type="button" class="btn-sm" onclick="anadirAlta()">+ Añadir alta</button></div>`;
+  } else add = `<div class="ed-hint" style="margin:8px 0 0">Cargando datos de los demás clubes…</div>`;
+  const lista = altas.length ? altas.map((a,i)=>`<div class="alt-item"><span class="sal-n" style="font-weight:600;font-size:13px">${esc(fmtNombre(a.nombre))}${pillAlta(a)}</span>
+      <button type="button" class="alt-x" title="Quitar el alta" onclick="quitarAlta(${i})">✕</button>
+      <small>${a.sinFicha?'Sin ficha de actas en el club de origen':`En ${esc(a.origenNombre)}: ${a.minutos}′ · ${a.convocatorias} conv. · ${a.amarillas} 🟨${a.dobles?` · ${a.dobles} dobles`:''}${a.rojas?` · ${a.rojas} 🟥`:''}${a.goles?` · ${a.goles} ⚽`:''}`}</small></div>`).join('') : `<div class="ed-hint" style="margin:0 0 6px">Sin altas marcadas.</div>`;
+  return `<div class="ed-block" id="alt-card">
+    <div class="ed-block-title">↘ Altas de otros clubes del grupo <span class="sal-count${altas.length?' on':''}">${altas.length}</span></div>
+    <div class="ed-hint">Quien llega de otro club del grupo trae sus tarjetas: se muestran sumadas a las de aquí. <b>Cuenta las amarillas acumuladas, pero no calcula sanciones:</b> el ciclo exacto lo decide el Comité.</div>
+    ${sug}${lista}${add}</div>`;
 }
 function refrescarSalidas(){
   BAJAS_VISTA = currentInforme.bajas;
@@ -2413,25 +2537,83 @@ function refrescarSalidas(){
   const f = nuevo.querySelector('.sal-filtro'); if(f && q){ f.value = q; window.filtrarSalidas(q); }
   const l = nuevo.querySelector('.sal-list'); if(l) l.scrollTop = sc;
 }
+function refrescarAltas(){
+  ALTAS_VISTA = currentInforme.altas || [];
+  const el = document.getElementById('alt-card'); if(el) el.outerHTML = altasEditorHtml(currentInforme);
+}
+const persistir = (promesa, ok) => promesa.then(()=>{ if(ok) toast(ok); }).catch(e=>{ console.error('[salidas]', e); toast('⚠ No se pudo guardar en el club: revisa permisos y conexión'); });
 window.toggleSalida = function(i, on){
   const p = currentInforme.datos.plantillaMinutos?.[i]; if(!p) return;
   currentInforme.bajas = (currentInforme.bajas||[]).filter(b => !mismaPersona(b.nombre, p.nombre));
-  if(on) currentInforme.bajas.push({ nombre:p.nombre, nota:'' });
+  if(on){
+    const item = { nombre:p.nombre, nota:'', destinoClub:'', desdeJornada:currentInforme.jornada };
+    currentInforme.bajas.push(item);
+    persistir(upsertSalidaClub(currentInforme.clubId, item));
+  } else persistir(quitarSalidaClub(currentInforme.clubId, p.nombre));
   refrescarSalidas();
 };
 window.marcarSalidaNombre = function(nombre){
   const i = (currentInforme.datos.plantillaMinutos||[]).findIndex(p => p.nombre === nombre);
   if(i >= 0) window.toggleSalida(i, true);
 };
+window.destinoSalida = function(i, clubId){
+  const p = currentInforme.datos.plantillaMinutos?.[i]; if(!p) return;
+  const b = (currentInforme.bajas||[]).find(x => mismaPersona(x.nombre, p.nombre)); if(!b) return;
+  b.destinoClub = clubId || '';
+  persistir(upsertSalidaClub(currentInforme.clubId, b), clubId ? `Destino: ${clubNombre(clubId)}. Allí contará con sus tarjetas al recargar su informe` : '');
+  refrescarSalidas();
+};
+let _notaT = null;
 window.notaSalida = function(i, texto){
   const p = currentInforme.datos.plantillaMinutos?.[i]; if(!p) return;
-  const b = (currentInforme.bajas||[]).find(x => mismaPersona(x.nombre, p.nombre));
-  if(b) b.nota = String(texto||'').slice(0,80);
+  const b = (currentInforme.bajas||[]).find(x => mismaPersona(x.nombre, p.nombre)); if(!b) return;
+  b.nota = String(texto||'').slice(0,80);
+  clearTimeout(_notaT); _notaT = setTimeout(()=>persistir(upsertSalidaClub(currentInforme.clubId, b)), 700);
 };
 window.filtrarSalidas = function(q){
   const t = normNombre(q);
   document.querySelectorAll('#sal-card .sal-item').forEach(el => { el.style.display = (!t || el.dataset.n.includes(t)) ? '' : 'none'; });
 };
+window.altaClubCambio = function(clubId){
+  const sel = document.getElementById('alt-jug'); if(!sel) return;
+  const rows = (RS_CACHE?.[clubId]?.plantillaMinutos||[]).slice().sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre)));
+  sel.innerHTML = `<option value="">Jugador…</option>` + rows.map(p=>`<option value="${esc(p.nombre)}">${esc(fmtNombre(p.nombre))} · ${parseInt(p.minutos)||0}′ · ${parseInt(p.amarillas)||0}🟨</option>`).join('');
+};
+async function registrarAlta(origenClub, nombre){
+  await upsertSalidaClub(origenClub, { nombre, nota:'', destinoClub:currentInforme.clubId, desdeJornada:currentInforme.jornada });
+  currentInforme.altas = await calcularAltas(currentInforme.clubId, currentInforme.jornada);
+  refrescarAltas(); toast(`Alta registrada · ${clubNombre(origenClub)} lo tendrá como salida`);
+}
+window.anadirAlta = async function(){
+  const club = document.getElementById('alt-club')?.value, nombre = document.getElementById('alt-jug')?.value;
+  if(!club || !nombre){ toast('Elige el club de origen y el jugador'); return; }
+  try{ await registrarAlta(club, nombre); }catch(e){ console.error('[alta]', e); toast('⚠ No se pudo guardar el alta'); }
+};
+window.quitarAlta = async function(i){
+  const a = (currentInforme.altas||[])[i]; if(!a) return;
+  try{
+    const items = await cargarSalidasClub(a.origenClub);
+    const it = items.find(x=>mismaPersonaExacta(x.nombre, a.nombre));
+    if(it){ it.destinoClub = ''; await guardarSalidasClub(a.origenClub, items); }
+    currentInforme.altas = await calcularAltas(currentInforme.clubId, currentInforme.jornada);
+    refrescarAltas();
+  }catch(e){ console.error('[alta]', e); toast('⚠ No se pudo quitar el alta'); }
+};
+window.confirmarTraspaso = async function(t){
+  try{
+    if(t.dir === 'alta') await registrarAlta(t.otro, t.nombre);
+    else {
+      const item = { nombre:t.nombre, nota:'', destinoClub:t.otro, desdeJornada:currentInforme.jornada };
+      currentInforme.bajas = (currentInforme.bajas||[]).filter(b=>!mismaPersonaExacta(b.nombre, t.nombre)); currentInforme.bajas.push(item);
+      await upsertSalidaClub(currentInforme.clubId, item);
+      refrescarSalidas(); refrescarAltas();
+    }
+  }catch(e){ console.error('[traspaso]', e); toast('⚠ No se pudo guardar'); }
+};
+async function iniciarAltasEditor(){
+  try{ await todosRivalStats(); }catch(e){ console.error('[rivalStats]', e); return; }
+  if(document.getElementById('alt-card')) refrescarAltas();
+}
 window.traerVideosRival = async function(){
   if(!currentInforme) return;
   const btn = document.getElementById('vl-auto'); if(btn){ btn.disabled = true; }
@@ -2635,7 +2817,8 @@ function renderEditor(){
   const inf = currentInforme;
   const d = inf.datos;
   if(!Array.isArray(inf.bajas)) inf.bajas = [];
-  BAJAS_VISTA = inf.bajas;
+  if(!Array.isArray(inf.altas)) inf.altas = [];
+  BAJAS_VISTA = inf.bajas; ALTAS_VISTA = inf.altas;
   inf._snapAuto = {};
   Object.keys(CAMPOS_AUTO).forEach(k=>{
     const v = k==='convocatorias' ? inf.convocatorias : d[k];
@@ -2723,6 +2906,7 @@ function renderEditor(){
 
   html += `<div class="ed-sec">02 · Formación</div>`;
   html += salidasEditorHtml(inf);
+  html += altasEditorHtml(inf);
   html += taBlock('ta-convocatorias','Últimas convocatorias','⚙ Las últimas 6 se rellenan solas desde las actas, con todos los convocados (máximo 20) y los minutos de cambio. <b>El sistema NO viene en el acta</b>: añádelo tú al final de la cabecera para que se dibuje el campograma.<br/>Cabecera: <b>J28 | C | V | 3-1 | Montilla | 4-2-3-1</b> (sistema opcional → dibuja el campograma).<br/>Jugadores: <b>13 Ortiz Muñoz</b> · sale al 76: <b>8 Caballero &gt;76</b> · entra al 62: <b>22 Ariza &lt;62</b> · <b>--</b> separa titulares de suplentes.<br/>Goles y tarjetas del jugador (se rellenan solos desde las actas), entre llaves y con el minuto pegado: <b>9 Ruiz Gil &gt;63 {G23 P55 A70}</b> → <b>G</b> gol · <b>P</b> penalti · <b>O</b> propia puerta · <b>A</b> amarilla · <b>D</b> doble amarilla · <b>R</b> roja directa.<br/>Sin posición: el orden coloca el campograma (portero primero, luego líneas de atrás hacia delante, reparto uniforme). <b>Para formaciones no uniformes (rombos, etc.) añade la posición real tras "|"</b> — en cuanto un titular la lleva, TODOS se colocan por su etiqueta y el orden deja de importar: <b>13 Ortiz Muñoz | POR</b> · <b>8 Caballero &gt;76 | PIV</b>.<br/>Códigos: POR · LI CI CD LD (línea de 4) · CDI LIB CDD (línea de 3) · CAI CAD (carrileros) · PIV / PIVI PIVD (pivote único o doble) · MI MC MD (mediocentros) · BI BD (bandas) · MP (mediapunta/enganche) · EI ED (extremos) · DC / DCI DCD (delantero único o dos).<br/>Ejemplo rombo 1-4-4-2: POR, LI CI CD LD, PIV, BI BD, MP, DCI DCD.',convocatoriasToText(inf.convocatorias),true);
   html += insightsConvocatoriasHtml(inf.convocatorias, true);
 
@@ -2856,6 +3040,7 @@ function renderEditor(){
   </div>`;
 
   document.getElementById('edBody').innerHTML = html;
+  iniciarAltasEditor();
   renderShares();
   dpIniciar();
 }
@@ -2919,6 +3104,8 @@ window.confirmRecargar = async function(){
   currentInforme.datosMeta = { ...snap2.meta, camposEditados: editados };
   try{ const rv = await videosRecientesRival(currentInforme.clubId, currentInforme.jornada); fusionarVideosVistos(currentInforme, rv.items); }
   catch(e){ console.error('[Recargar] vídeos', e); }
+  try{ await sincronizarSalidasAltas(currentInforme); }
+  catch(e){ console.error('[Recargar] salidas/altas', e); }
   try{ const sv = await sancionesVigentesRival(currentInforme.clubId, currentInforme.jornada); aplicarSancionesComite(currentInforme, sv.vigentes); }
   catch(e){ console.error('[Recargar] sanciones', e); }
   closeModal('recModal');
@@ -2973,7 +3160,8 @@ window.corregirRival = async function(){
   inf.condicion = j.condicion; inf.fecha = JORNADA_DATES[inf.jornada-1];
   inf.colorRival = (nuevo && nuevo.color) || '';
   inf.datos = snap2.datos; inf.convocatorias = snap2.convocatorias;
-  inf.bajas = [];   // las salidas eran del rival anterior
+  inf.bajas = []; inf.altas = [];   // eran del rival anterior
+  try{ await sincronizarSalidasAltas(inf); }catch(e){ console.error('[Rival] salidas/altas', e); }
   inf.datosMeta = { ...snap2.meta, camposEditados: [] };
   rivalPlayers = await loadRivalPlayers(inf.clubId);
   document.getElementById('edTitle').textContent = `J${inf.jornada} · ${inf.rivalName}`;
@@ -3362,31 +3550,43 @@ async function loadRivalPlayers(clubId){
   }catch(e){ console.error('[Rival players]', e); return []; }
 }
 function plantillaMinutosHtml(rows){
-  const salidas = rows.filter(p=>bajaDe(p.nombre)), activos = rows.filter(p=>!bajaDe(p.nombre));
-  const fila = (p, sal) => {
-    const b = sal ? bajaDe(p.nombre) : null;
-    const expulsado = !sal && (parseInt(p.rojas)||0)>0;
-    const sancionTag = !sal && p.sancionado ? ' <span class="risk-b" style="color:var(--i-red);border-color:rgba(232,25,44,.4)" title="Expulsado en la última jornada disputada: sanción de al menos un partido">⛔</span>' : '';
-    return `<tr class="${sal?'sal-row':''}"${expulsado?' style="background:rgba(232,25,44,.14)"':''}>
-      <td><span class="pos-b">${esc(p.dorsalHabitual||'—')}</span>${p.dorsalVariable?'<span class="risk-b" style="margin-left:4px" title="Rota dorsal entre jornadas">↻</span>':''}</td>
-      <td style="font-weight:600;color:${expulsado?'var(--i-red)':'var(--i-text)'}">${esc(p.nombre)}${sal?pillSalida(b):''}${sancionTag}${sal&&b.nota?`<span class="sal-nota">${esc(b.nota)}</span>`:''}</td>
-      <td class="num">${esc(p.convocatorias)}</td><td class="num">${esc(p.titularidades)}</td>
+  const salidas = rows.filter(p=>bajaDe(p.nombre));
+  const activos = rows.filter(p=>!bajaDe(p.nombre));
+  // Altas sin ficha aquí (aún no han jugado con este club): se muestran con sus números del club anterior.
+  const altasSin = (ALTAS_VISTA||[]).filter(a=>!rows.some(p=>mismaPersona(p.nombre, a.nombre)));
+  const celdas = p => `<td class="num">${esc(p.convocatorias)}</td><td class="num">${esc(p.titularidades)}</td>
       <td class="num" style="font-weight:700">${esc(p.minutos)}′</td>
       <td class="num" style="color:var(--i-green);font-weight:700">${p.goles||''}</td>
       <td class="num" style="color:var(--i-amber)">${p.amarillas||''}</td>
-      <td class="num" style="color:var(--i-red)">${p.rojas||''}</td></tr>`;
+      <td class="num" style="color:var(--i-red)">${p.rojas||''}</td>`;
+  const fila = (p, sal) => {
+    const b = sal ? bajaDe(p.nombre) : null;
+    const alta = !sal ? altaDe(p.nombre) : null;
+    const expulsado = !sal && (parseInt(p.rojas)||0)>0;
+    const sancionTag = !sal && p.sancionado ? ' <span class="risk-b" style="color:var(--i-red);border-color:rgba(232,25,44,.4)" title="Expulsado en la última jornada disputada: sanción de al menos un partido">⛔</span>' : '';
+    const prev = alta ? `<span class="alt-sub">Antes en ${esc(alta.origenNombre)}: ${alta.minutos}′ · ${alta.amarillas} 🟨${alta.rojas||alta.dobles?` · ${(alta.rojas||0)+(alta.dobles||0)} 🟥`:''}${alta.goles?` · ${alta.goles} ⚽`:''}</span>` : '';
+    const dt = b ? destinoTxt(b) : '';
+    return `<tr class="${sal?'sal-row':''}${alta?' alt-row':''}"${expulsado?' style="background:rgba(232,25,44,.14)"':''}>
+      <td><span class="pos-b">${esc(p.dorsalHabitual||'—')}</span>${p.dorsalVariable?'<span class="risk-b" style="margin-left:4px" title="Rota dorsal entre jornadas">↻</span>':''}</td>
+      <td style="font-weight:600;color:${expulsado?'var(--i-red)':'var(--i-text)'}">${esc(p.nombre)}${sal?pillSalida(b):''}${alta?pillAlta(alta):''}${sancionTag}${dt?`<span class="sal-nota">${esc(dt)}</span>`:''}${prev}</td>
+      ${celdas(p)}</tr>`;
   };
+  const filaAlta = a => `<tr class="alt-row"><td><span class="pos-b">${esc(a.dorsal||'—')}</span></td>
+      <td style="font-weight:600">${esc(a.nombre)}${pillAlta(a)}<span class="alt-sub">${a.sinFicha?'Sin ficha de actas en su club anterior':`Cifras con ${esc(a.origenNombre)} · aún sin partidos con este club`}</span></td>
+      ${celdas({convocatorias:a.convocatorias, titularidades:a.titularidades, minutos:a.minutos, goles:a.goles, amarillas:a.amarillas, rojas:(a.rojas||0)+(a.dobles||0)})}</tr>`;
   let resumen = '';
-  if(salidas.length){
-    const sum = (arr,k) => arr.reduce((a,p)=>a+(parseInt(p[k])||0),0);
+  if(salidas.length || altasSin.length || (ALTAS_VISTA||[]).length){
+    const sum = (arr,k) => arr.reduce((x,p)=>x+(parseInt(p[k])||0),0);
     const minS = sum(salidas,'minutos'), minT = sum(rows,'minutos'), golS = sum(salidas,'goles'), golT = sum(rows,'goles');
     resumen = `<div class="sal-resumen">
-      <span><b>${activos.length}</b> en la plantilla actual</span>
-      <span><b>${salidas.length}</b> ${salidas.length===1?'salida':'salidas'}</span>
-      <span>Se van <b>${minS.toLocaleString('es-ES')}′</b> (${minT?Math.round(minS/minT*100):0} % de los minutos)${golT?` y <b>${golS}</b> de ${golT} goles`:''}</span></div>`;
+      <span><b>${activos.length + altasSin.length}</b> en la plantilla actual</span>
+      ${(ALTAS_VISTA||[]).length?`<span><b>${ALTAS_VISTA.length}</b> ${ALTAS_VISTA.length===1?'alta':'altas'}</span>`:''}
+      ${salidas.length?`<span><b>${salidas.length}</b> ${salidas.length===1?'salida':'salidas'}</span>
+      <span>Se van <b>${minS.toLocaleString('es-ES')}′</b> (${minT?Math.round(minS/minT*100):0} % de los minutos)${golT?` y <b>${golS}</b> de ${golT} goles`:''}</span>`:''}</div>`;
   }
   return resumen + `<table class="tbl"><thead><tr><th>#</th><th>Jugador</th><th class="num">Conv.</th><th class="num">Tit.</th><th class="num">Min.</th><th class="num">⚽</th><th class="num">🟨</th><th class="num">🟥</th></tr></thead><tbody>` +
     activos.map(p=>fila(p,false)).join('') +
+    (altasSin.length ? `<tr class="sal-sep"><td colspan="8">Altas · estadísticas en su club anterior</td></tr>` + altasSin.map(filaAlta).join('') : '') +
     (salidas.length ? `<tr class="sal-sep"><td colspan="8">Ya no están en el equipo · estadísticas hasta su salida</td></tr>` + salidas.map(p=>fila(p,true)).join('') : '') +
     `</tbody></table>`;
 }
@@ -3546,16 +3746,27 @@ function goleadoresCardHtml(d){
       return partes.length ? `<div class="dcard-f">${partes.join(' · ')}</div>` : ''; })()}
   </div>`;
 }
+const amTotal = t => (parseInt(t.amarillas)||0) + (t._prev ? (parseInt(t._prev.amarillas)||0) : 0);
+function tarjetasConAltas(d){
+  const base = (d.tarjetasJugadores||[]).map(t=>{ const a = altaDe(t.nombre); return a ? {...t, _prev:a} : t; });
+  (ALTAS_VISTA||[]).forEach(a=>{
+    if(((a.amarillas||0)+(a.rojas||0)+(a.dobles||0)) > 0 && !base.some(t=>mismaPersona(t.nombre, a.nombre)))
+      base.push({ dorsal:a.dorsal||'', nombre:a.nombre, amarillas:'0', dobles:'0', rojas:'0', _prev:a });
+  });
+  return base;
+}
 function ordenTarjetas(lista){
   return [...(lista||[])].sort((a,b)=>
-    (parseInt(b.amarillas)||0)-(parseInt(a.amarillas)||0) ||
+    amTotal(b)-amTotal(a) ||
     ((parseInt(b.rojas)||0)+(parseInt(b.dobles)||0))-((parseInt(a.rojas)||0)+(parseInt(a.dobles)||0)) ||
     String(a.nombre).localeCompare(String(b.nombre)));
 }
 function tarjetaRowHtml(t, conDorsal){
-  const am = parseInt(t.amarillas)||0;
+  const amLocal = parseInt(t.amarillas)||0, pv = t._prev || null;
+  const am = amLocal + (pv ? (parseInt(pv.amarillas)||0) : 0);
   const exp = (parseInt(t.rojas)||0) + (parseInt(t.dobles)||0);
   const tags = [];
+  if(pv) tags.push(`${pillAlta(pv).replace('margin-left:7px;','')} <span class="tag" title="Amarillas del club anterior, sumadas en el contador">+${parseInt(pv.amarillas)||0} 🟨 en ${esc((CLUBS.find(c=>c.id===pv.origenClub)||{}).short||pv.origenNombre)}</span>`);
   const bx = conDorsal ? bajaDe(t.nombre) : null;
   if(bx) tags.push(pillSalida(bx).replace('margin-left:7px;',''));
   else if(t.sancionado) tags.push(`<span class="tag baja">Baja próx. partido · ${tipoExpulsion(t)}</span>`);
@@ -3566,18 +3777,18 @@ function tarjetaRowHtml(t, conDorsal){
     ${conDorsal ? dorsHtml(t) : `<span class="dors" style="font-size:9.5px">CT</span>`}
     <span class="pname"><b>${esc(fmtNombre(t.nombre))}${!conDorsal&&t.cargo?` <span style="font-weight:400;color:var(--i-muted)">· ${esc(t.cargo)}</span>`:''}</b>${tags.join(' ')}</span>
     <span class="pvals">
-      <span class="cardchip am${am?'':' zero'}" data-tip="${am} amarilla${am===1?'':'s'} (sin contar las de dobles amarillas)">${am}<i></i></span>
+      <span class="cardchip am${am?'':' zero'}" data-tip="${pv?`${amLocal} aquí + ${parseInt(pv.amarillas)||0} en ${esc(pv.origenNombre)} = ${am} acumuladas`:`${am} amarilla${am===1?'':'s'}`} (sin contar las de dobles amarillas)">${am}<i></i></span>
       <span class="cardchip ro${exp?'':' zero'}" data-tip="${desglose}">${exp}<i></i></span>
     </span>
   </li>`;
 }
 function tarjetasCardHtml(d){
-  const todas = ordenTarjetas((d.tarjetasJugadores||[]).filter(t=>(parseInt(t.amarillas)||0)+(parseInt(t.rojas)||0)+(parseInt(t.dobles)||0)>0 || t.sancionado));
+  const todas = ordenTarjetas(tarjetasConAltas(d).filter(t=>(parseInt(t.amarillas)||0)+(parseInt(t.rojas)||0)+(parseInt(t.dobles)||0)>0 || t.sancionado || (t._prev && amTotal(t)>0)));
   const vis = todas.slice(0, MAX_TARJETAS);
-  // Un sancionado para el próximo partido no puede quedar fuera por el recorte.
-  const extra = todas.slice(MAX_TARJETAS).filter(t=>t.sancionado);
+  // Un sancionado o un alta con amarillas acumuladas no pueden quedar fuera por el recorte.
+  const extra = todas.slice(MAX_TARJETAS).filter(t=>t.sancionado || t._prev);   // ni un sancionado ni un alta con tarjetas se pierden en el recorte
   const resto = todas.length - vis.length - extra.length;
-  const sumAm = todas.reduce((a,t)=>a+(parseInt(t.amarillas)||0),0);
+  const sumAm = todas.reduce((a,t)=>a+(parseInt(t.amarillas)||0),0);   // solo las de este club
   const sumEx = todas.reduce((a,t)=>a+(parseInt(t.rojas)||0)+(parseInt(t.dobles)||0),0);
   return `<div class="dcard">
     <div class="dcard-h"><span class="dcard-t">Tarjetas · Jugadores</span>
@@ -3802,6 +4013,7 @@ window.openInforme = async function(iid){
 
   rivalPlayers = await loadRivalPlayers(inf.clubId);
   BAJAS_VISTA = Array.isArray(inf.bajas) ? inf.bajas : [];
+  ALTAS_VISTA = Array.isArray(inf.altas) ? inf.altas : [];
   const d = inf.datos;
   const club = clubById(inf.clubId);
   const shield = club && SHIELDS[club.lpId] ? SHIELDS[club.lpId] : '';
