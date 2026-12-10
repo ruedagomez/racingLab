@@ -2283,7 +2283,7 @@ async function sancionesVigentesRival(clubId, jornadaInforme){
   const maxJornadaCargada = Math.max(0, ...todas.map(s=>parseInt(s.jornada)||0));
   const vigentes = []; let sinInterpretar = 0;
   delClub.forEach(s=>{
-    if(s.destinatario==='club' || s.es_amonestacion) return;
+    if(s.destinatario==='club') return;   // OJO: es_amonestacion NO sirve para descartar (doble amarilla llega marcada así); decide partidos>0
     if(!(parseInt(s.jornada) < jornadaInforme)) return;
     const partidos = parseInt(s.partidos);
     if(s.partidos==null || isNaN(partidos)){ if(s.requiereRevision) sinInterpretar++; return; }
