@@ -27,6 +27,7 @@ const MODULOS = {
   estadisticas:   { nombre: "Estadísticas", url: BASE_URL + "estadisticas.html" },
   performance:    { nombre: "Performance", url: BASE_URL + "performance.html" },
   cuerpotecnico:  { nombre: "Cuerpo Técnico", url: BASE_URL + "cuerpo-tecnico.html" },
+  academia:       { nombre: "La Academia · clips y cortes de vídeo", url: BASE_URL + "laacademia.html" },
 };
 
 /* ── Clubes del Grupo 10 (ids = los de tercera.html y pep_scraper.py) ── */

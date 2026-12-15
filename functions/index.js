@@ -268,3 +268,4 @@ exports.cargarDesdeLapreferente = onCall(
 
 /* ── Asistente del Lab (chat.js + lab-tools.js) ── */
 exports.preguntarLab = require("./chat").preguntarLab;
+exports.academia = require("./academia").academia;
