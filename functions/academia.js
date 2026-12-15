@@ -6,11 +6,12 @@
  *
  * Seguridad (honesta, sin cuentas por persona):
  *  - El navegador debe venir de la web del Lab (cabecera Origin).
- *  - Cada petición lleva una clave compartida del cuerpo técnico, que se
- *    compara con el secreto ACADEMIA_CLAVE. Quien no la tenga no entra.
+ *  - NO hay clave de acceso: se confía en que el Lab es un entorno de acceso
+ *    controlado. El endpoint es público, así que cualquiera que conozca su URL
+ *    y falsee la cabecera Origin (curl, no un navegador) podría usarlo.
+ *    Si algún día hace falta cerrarlo: verificar el ID token de Firebase Auth.
  *  - El nombre del usuario (Carlos, Bruno, Pedro) es una declaración, no una
- *    identidad verificada: sirve para firmar subidas y comentarios, pero
- *    quien tenga la clave podría firmar como otro.
+ *    identidad verificada: sirve para firmar subidas y comentarios.
  *  - Las reglas de Firestore del proyecto siguen abiertas: mientras no se
  *    publiquen reglas reales, las colecciones academia* son accesibles
  *    directamente por quien conozca la clave pública de Firebase. Los datos
@@ -27,12 +28,10 @@ const crypto = require("node:crypto");
 const C = require("./academia-core");
 
 const DROPBOX_REFRESH_TOKEN = defineSecret("DROPBOX_REFRESH_TOKEN");
-const ACADEMIA_CLAVE = defineSecret("ACADEMIA_CLAVE");
 const APP_KEY = "myo4q3uz371fn0a"; // público (PKCE): el mismo de analisis.html y conectar_dropbox.py
 
 const COL_CLIPS = "academiaClips";
 const COL_LISTAS = "academiaListas";
-const MAX_FALLOS_DIA = 60;
 
 class ErrorAcademia extends Error {
   constructor(codigo, mensaje) { super(mensaje); this.codigo = codigo; }
@@ -450,31 +449,13 @@ function origenPermitido(req) {
   const o = req && req.rawRequest && req.rawRequest.headers && req.rawRequest.headers.origin;
   return !!o && ORIGENES().includes(o);
 }
-function claveValida(entrada, esperada) {
-  if (!esperada) return false;
-  const h = (s) => crypto.createHash("sha256").update(String(s == null ? "" : s)).digest();
-  return crypto.timingSafeEqual(h(entrada), h(esperada));
-}
 
 exports.academia = onCall(
-  { region: "europe-west1", timeoutSeconds: 120, memory: "512MiB", cors: true, secrets: [DROPBOX_REFRESH_TOKEN, ACADEMIA_CLAVE] },
+  { region: "europe-west1", timeoutSeconds: 120, memory: "512MiB", cors: true, secrets: [DROPBOX_REFRESH_TOKEN] },
   async (req) => {
     if (!origenPermitido(req)) throw new HttpsError("permission-denied", "Origen no permitido");
     const d = req.data || {};
     const db = admin.firestore();
-    const dia = C.hoyISO();
-    const uso = db.collection("academiaUso").doc(dia);
-
-    if (!claveValida(d.clave, ACADEMIA_CLAVE.value())) {
-      const s = await uso.get();
-      const fallos = (s.exists ? Number(s.data().fallos) || 0 : 0) + 1;
-      await uso.set({ fallos }, { merge: true }).catch(() => {});
-      throw new HttpsError("unauthenticated", "Clave incorrecta");
-    }
-    const s = await uso.get();
-    if (s.exists && Number(s.data().fallos) >= MAX_FALLOS_DIA) {
-      throw new HttpsError("resource-exhausted", "Demasiados intentos fallidos hoy. Vuelve mañana o avisa a Carlos.");
-    }
 
     const ctx = {
       db,
@@ -492,4 +473,4 @@ exports.academia = onCall(
   }
 );
 
-exports._test = { manejar, crearDropbox, sanearFicha, ErrorAcademia, claveValida, origenPermitido, ACCIONES };
+exports._test = { manejar, crearDropbox, sanearFicha, ErrorAcademia, origenPermitido, ACCIONES };

@@ -351,7 +351,7 @@ const inicial = (n) => String(n || '?').trim().charAt(0).toUpperCase();
 
 /* ══════════ estado ══════════ */
 const S = {
-  clave: ls.get('ac_clave') || '', usuario: ls.get('ac_usuario') || '',
+  usuario: ls.get('ac_usuario') || '',
   archivos: [], clips: [], listas: [], items: [], cargado: false, error: '',
   col: 'todas', vista: 'todos', mom: '', prot: '', val: '', autor: '', tag: '', q: '', orden: 'recientes', lista: '',
   vistos: new Set(),
@@ -372,7 +372,7 @@ async function api(accion, datos) {
   try {
     r = await fetch(ENDPOINT, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: Object.assign({ accion, usuario: S.usuario, clave: S.clave }, datos || {}) }),
+      body: JSON.stringify({ data: Object.assign({ accion, usuario: S.usuario }, datos || {}) }),
     });
   } catch (e) {
     const er = new Error('Sin conexión con el servidor. Comprueba la red; si persiste, puede que la función aún no esté desplegada.'); er.estado = 'RED'; throw er;
@@ -398,9 +398,7 @@ function mostrarGate(msg) {
     <div><h1>La Academia</h1><p style="margin-top:8px">Clips y cortes del cuerpo técnico · Racing Lab</p></div>
     <div class="field"><span class="lbl">¿Quién eres?</span>
       <div class="seg" id="gUser">${C.USUARIOS.map((u) => `<button type="button" class="on-racing" aria-pressed="${u === S.usuario}" data-u="${esc(u)}">${esc(u)}</button>`).join('')}</div></div>
-    <div class="field"><label for="gClave">Clave de acceso</label>
-      <input class="input" id="gClave" type="password" autocomplete="current-password" placeholder="La que te pasó Carlos">
-      <span class="hint">Es una clave común del cuerpo técnico. El nombre sirve para firmar tus subidas y comentarios.</span></div>
+    <span class="hint">El nombre sirve para firmar tus subidas y comentarios.</span>
     ${msg ? `<div class="err-box" role="alert">${esc(msg)}</div>` : ''}
     <button class="btn pri" type="submit" id="gOk">Entrar</button>
   </form>`;
@@ -410,26 +408,21 @@ function mostrarGate(msg) {
   }));
   $('#fGate').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const clave = $('#gClave').value;
     if (!S.usuario) return mostrarGate('Elige quién eres.');
-    if (!clave) return mostrarGate('Escribe la clave.');
     $('#gOk').disabled = true; $('#gOk').textContent = 'Comprobando…';
-    S.clave = clave;
     try {
       await api('login');
-      ls.set('ac_clave', clave); ls.set('ac_usuario', S.usuario);
+      ls.set('ac_usuario', S.usuario);
       entrar();
     } catch (e) {
-      S.clave = '';
-      mostrarGate(e.estado === 'UNAUTHENTICATED' ? 'Clave incorrecta.' : e.message);
+      mostrarGate(e.message);
     }
   });
-  setTimeout(() => $('#gClave') && $('#gClave').focus(), 30);
 }
 function cerrarSesion(porError) {
-  ls.del('ac_clave'); S.clave = '';
+  ls.del('ac_clave'); ls.del('ac_usuario'); S.usuario = '';
   cerrarDetalle();
-  mostrarGate(porError ? 'La clave ya no es válida. Vuelve a introducirla.' : '');
+  mostrarGate(porError ? 'No se pudo validar el acceso. Vuelve a elegir tu nombre.' : '');
 }
 function entrar() {
   $('#gate').hidden = true; $('#app').hidden = false;
@@ -1279,7 +1272,7 @@ document.addEventListener('keydown', (e) => {
 
 /* ══════════ arranque ══════════ */
 function arrancar() {
-  if (S.clave && S.usuario && C.USUARIOS.includes(S.usuario)) entrar();
+  if (S.usuario && C.USUARIOS.includes(S.usuario)) entrar();
   else mostrarGate('');
 }
 window.__academia = { S, C, abrirDetalle };   // para pruebas
