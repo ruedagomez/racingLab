@@ -192,8 +192,50 @@ async function recalcularComentarios(ref) {
   return lista.length;
 }
 
+/* Acciones de solo lectura que usa analisis.html para mostrar clips a los jugadores
+   en un informe: no exigen nombre de usuario ni devuelven comentarios. */
+const ACCIONES_PUBLICAS = new Set(["clipsInforme", "clipsInfo", "clipReproduccion"]);
+const IDS_CLIP = /^[A-Za-z0-9_-]{1,120}$/;
+const vistaClip = (id, c, conMiniatura) => limpiar({
+  id, descripcion: c.descripcion || "", momento: c.momento || "", coleccion: c.coleccion || "",
+  protagonista: c.protagonista || "", abpTipo: c.abpTipo || "", dur: c.dur || undefined,
+  subidoPor: c.subidoPor || "", subidoEn: c.subidoEn || "",
+  thumb: conMiniatura ? (c.thumb || undefined) : undefined,
+});
+
 const ACCIONES = {
   async login() { return { ok: true, usuarios: C.USUARIOS }; },
+
+  /** Lista de clips-archivo clasificados, para el selector del editor de informes. */
+  async clipsInforme(ctx) {
+    const snap = await ctx.db.collection(COL_CLIPS).get();
+    const clips = snap.docs
+      .map((x) => ({ id: x.id, c: x.data() }))
+      .filter(({ c }) => !c.eliminado && c.origen === "archivo" && c.coleccion && c.dropboxId)
+      .map(({ id, c }) => vistaClip(id, c, false));
+    return { clips };
+  },
+
+  /** Datos básicos (y miniatura) de varios clips a la vez, para pintar un informe. */
+  async clipsInfo(ctx, d) {
+    const ids = (Array.isArray(d.ids) ? d.ids : []).map(String).filter((x) => IDS_CLIP.test(x)).slice(0, 40);
+    const clips = {};
+    await Promise.all(ids.map(async (id) => {
+      const s = await ctx.db.collection(COL_CLIPS).doc(id).get();
+      if (s.exists && !s.data().eliminado && s.data().origen === "archivo") clips[id] = vistaClip(id, s.data(), true);
+    }));
+    return { clips };
+  },
+
+  /** Enlace temporal (4 h) para reproducir un clip desde un informe. */
+  async clipReproduccion(ctx, d) {
+    if (!IDS_CLIP.test(String(d.id || ""))) throw malPedido("Falta el clip.");
+    const { data } = await cargarDoc(ctx, d.id);
+    if (data.eliminado || data.origen !== "archivo") throw noExiste("Ese clip ya no está disponible.");
+    const r = await ctx.dbx.enlaceTemporal(data.dropboxId);
+    if (!r.metadata || !C.coleccionDeRuta(r.metadata.path_lower)) throw malPedido("Ese archivo no es de La Academia.");
+    return { url: r.link, descripcion: data.descripcion || "" };
+  },
 
   async listar(ctx) {
     const [archivos, snapClips, snapListas] = await Promise.all([
@@ -428,7 +470,7 @@ async function manejar(ctx, d) {
   const f = ACCIONES[d && d.accion];
   if (!f) throw malPedido("Acción desconocida.");
   const usuario = String((d && d.usuario) || "");
-  if (!C.USUARIOS.includes(usuario)) throw malPedido("Elige tu nombre (Carlos, Bruno o Pedro).");
+  if (!ACCIONES_PUBLICAS.has(d.accion) && !C.USUARIOS.includes(usuario)) throw malPedido("Elige tu nombre (Carlos, Bruno o Pedro).");
   return f(ctx, d, usuario);
 }
 

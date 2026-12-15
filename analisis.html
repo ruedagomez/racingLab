@@ -1197,6 +1197,91 @@ function dbxRaw(url){
   return url;
 }
 
+/* ── Clips de La Academia dentro de los informes ──────────────────────────
+   Solo visualización para el jugador (sin comentarios). En el informe se guarda
+   {label, academia:'<id del clip>'}, nunca un enlace: los enlaces de Dropbox
+   caducan a las 4 h, así que se pide uno nuevo al pulsar el clip. */
+const ACADEMIA_ENDPOINT = 'https://europe-west1-racing-portuense-scouting.cloudfunctions.net/academia';
+async function academiaApi(accion, datos){
+  const r = await fetch(ACADEMIA_ENDPOINT, { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ data: Object.assign({ accion }, datos || {}) }) });
+  let j = {}; try{ j = await r.json(); }catch(e){}
+  if(!r.ok) throw new Error((j.error && j.error.message) || ('Error ' + r.status));
+  return j.result;
+}
+const ACAD_MOM = { SAL:'Salida', PSR:'Presión salida rival', AOR:'Ataque organizado', DOR:'Defensa organizada',
+  TDF:'Trans. defensiva', TOF:'Trans. ofensiva', PTP:'PTP' };
+const acadFmtDur = s => s ? Math.floor(s/60) + ':' + String(Math.round(s%60)).padStart(2,'0') : '';
+let acadSel = null;
+window.abrirSelectorAcademia = async function(bkey){
+  cerrarSelectorAcademia();
+  const ov = document.createElement('div');
+  ov.id = 'acadSel';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+  ov.innerHTML = `<div style="background:var(--wh);color:var(--ink);border:1px solid var(--bdr);border-radius:12px;width:min(560px,100%);max-height:min(640px,100%);display:flex;flex-direction:column;overflow:hidden;">
+    <div style="display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--bdr);">
+      <b style="flex:1;font-size:14px;">Elegir clip de La Academia</b>
+      <button class="btn btn-ghost btn-sm" type="button" onclick="cerrarSelectorAcademia()">Cerrar</button></div>
+    <div style="padding:10px 16px 0;"><input id="acadQ" placeholder="Buscar por descripción, momento…" style="width:100%;" autocomplete="off"/></div>
+    <div id="acadLista" style="padding:10px 16px 16px;overflow:auto;display:flex;flex-direction:column;gap:6px;"><span style="color:var(--mid);font-size:12px;">Cargando…</span></div></div>`;
+  ov.addEventListener('click', e => { if(e.target === ov) cerrarSelectorAcademia(); });
+  document.body.appendChild(ov);
+  acadSel = { bkey, clips: [] };
+  const pintar = () => {
+    const q = (document.getElementById('acadQ').value || '').trim().toLowerCase();
+    const lista = acadSel.clips.filter(c => !q || (c.descripcion + ' ' + c.momento + ' ' + (ACAD_MOM[c.momento]||'') + ' ' + c.coleccion).toLowerCase().includes(q));
+    document.getElementById('acadLista').innerHTML = lista.length ? lista.map(c => `
+      <button type="button" class="clip-row" style="cursor:pointer;text-align:left;width:100%;" onclick="elegirClipAcademia('${esc(c.id)}')">
+        <span class="cl-lab" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎬 ${esc(c.descripcion) || 'Clip'}</span>
+        <span class="cl-url" style="flex:none;">${esc(c.momento ? (ACAD_MOM[c.momento]||c.momento) : c.coleccion)}${c.dur ? ' · ' + acadFmtDur(c.dur) : ''}</span>
+      </button>`).join('') : '<span style="color:var(--mid);font-size:12px;">No hay clips que coincidan. Solo salen los vídeos ya clasificados en La Academia.</span>';
+  };
+  document.getElementById('acadQ').addEventListener('input', pintar);
+  try{
+    const r = await academiaApi('clipsInforme');
+    if(!acadSel) return;
+    acadSel.clips = (r.clips || []).sort((a,b) => String(b.subidoEn||'').localeCompare(String(a.subidoEn||'')));
+    pintar();
+    document.getElementById('acadQ').focus();
+  }catch(e){
+    const l = document.getElementById('acadLista');
+    if(l) l.innerHTML = `<span style="color:var(--mid);font-size:12px;">No se pudo cargar La Academia (${esc(e.message)}).</span>`;
+  }
+};
+window.cerrarSelectorAcademia = function(){
+  const ov = document.getElementById('acadSel'); if(ov) ov.remove(); acadSel = null;
+};
+window.elegirClipAcademia = function(id){
+  if(!acadSel) return;
+  const c = acadSel.clips.find(x => x.id === id); if(!c) return;
+  const bkey = acadSel.bkey;
+  getBloqueRef(bkey).clips.push({ label: c.descripcion || 'Clip', video: '', thumb: '', academia: id });
+  document.getElementById(`clips-${bkey}`).innerHTML = clipListHtml(bkey);
+  cerrarSelectorAcademia();
+  toast('Clip añadido. Recuerda guardar el informe.');
+};
+/* Informe: reproducir un clip de La Academia (enlace nuevo en cada pulsación) */
+window.openAcademia = async function(id){
+  toast('Cargando clip…');
+  try{
+    const r = await academiaApi('clipReproduccion', { id });
+    openVideo(r.url);
+  }catch(e){ toast('No se pudo cargar el clip: ' + e.message); }
+};
+/* Informe: miniaturas de los clips de La Academia (una sola llamada por pantalla) */
+async function resolverAcademia(raiz){
+  const tiles = Array.from(raiz.querySelectorAll('.video-placeholder[data-academia]'));
+  if(!tiles.length) return;
+  const ids = [...new Set(tiles.map(t => t.dataset.academia))];
+  let clips = {};
+  try{ clips = (await academiaApi('clipsInfo', { ids })).clips || {}; }catch(e){ return; }
+  tiles.forEach(t => {
+    const c = clips[t.dataset.academia];
+    if(!c){ t.style.opacity = '.55'; t.title = 'Este clip ya no está en La Academia'; return; }
+    if(c.thumb) t.style.backgroundImage = `url('${c.thumb}')`;
+  });
+}
+
 const DBX_APP_KEY = 'myo4q3uz371fn0a';
 const DBX_CARPETA_POR_BLOQUE = {
   salidaBalon:        '01_SalidaBalon',
@@ -2202,6 +2287,22 @@ let clipEditando = null;
 function clipListHtml(bkey){
   const clips = getBloqueRef(bkey).clips || [];
   return clips.map((c,idx)=>{
+    if(c.academia){
+      if(clipEditando && clipEditando.bkey===bkey && clipEditando.idx===idx){
+        return `<div class="clip-row clip-row-edit">
+        <input id="cle-lab-${bkey}-${idx}" value="${esc(c.label)}" placeholder="Etiqueta del clip"/>
+        <button class="btn btn-ghost btn-sm" onclick="guardarClip('${bkey}',${idx})">✓ Guardar</button>
+        <button class="btn btn-ghost btn-sm" onclick="cancelarEdicionClip('${bkey}')">Cancelar</button>
+      </div>`;
+      }
+      return `
+    <div class="clip-row">
+      <span class="cl-lab">🎬 ${esc(c.label)||'Clip'}</span>
+      <span class="cl-url">📚 La Academia</span>
+      <button class="cl-edit" onclick="editarClip('${bkey}',${idx})" title="Cambiar la etiqueta de este clip">✎</button>
+      <button class="cl-del" onclick="delClip('${bkey}',${idx})">✕</button>
+    </div>`;
+    }
     if(clipEditando && clipEditando.bkey===bkey && clipEditando.idx===idx){
       return `<div class="clip-row clip-row-edit">
         <input id="cle-lab-${bkey}-${idx}" value="${esc(c.label)}" placeholder="Etiqueta del clip"/>
@@ -2244,6 +2345,13 @@ window.cancelarEdicionClip = function(bkey){
 };
 window.guardarClip = function(bkey, idx){
   const lab = document.getElementById(`cle-lab-${bkey}-${idx}`).value.trim();
+  if(getBloqueRef(bkey).clips[idx].academia){
+    getBloqueRef(bkey).clips[idx].label = lab;
+    clipEditando = null;
+    document.getElementById(`clips-${bkey}`).innerHTML = clipListHtml(bkey);
+    toast('Etiqueta actualizada');
+    return;
+  }
   const vid = document.getElementById(`cle-vid-${bkey}-${idx}`).value.trim();
   const thu = document.getElementById(`cle-thu-${bkey}-${idx}`).value.trim();
   if(!vid){ toast('Falta el enlace del vídeo'); return; }
@@ -2687,6 +2795,7 @@ function bloqueEditorHtml(b, hint){
       </div>
       <div class="cl-upload-progress" id="cl-prog-${b.key}" style="display:none"></div>
       <button class="btn btn-ghost btn-sm" onclick="addClip('${b.key}')">+ Clip</button>
+      <button class="btn btn-ghost btn-sm" onclick="abrirSelectorAcademia('${b.key}')" title="Añadir un clip ya clasificado en La Academia">📚 Desde La Academia</button>
     </div>
   </div>`;
 }
@@ -3270,7 +3379,14 @@ function videoLinksReportHtml(links){
 const MAX_CLIPS_VISIBLES = 8;
 function clipsHtml(clips, tag){
   if(!clips || !clips.length) return '';
-  const tiles = clips.map((c,i)=>`
+  const tiles = clips.map((c,i)=> c.academia ? `
+      <div class="video-placeholder${i>=MAX_CLIPS_VISIBLES?' clip-hidden':''}" onclick="openAcademia('${esc(c.academia)}')"
+           data-academia="${esc(c.academia)}">
+        <div class="vp-overlay"></div>
+        <div class="vp-play"><svg viewBox="0 0 10 10"><path d="M3 2l5 3-5 3z" fill="#fff"/></svg></div>
+        <div class="vp-tag">${esc(tag)}</div>
+        <div class="vp-label">${esc(c.label)||'Ver clip'}</div>
+      </div>` : `
       <div class="video-placeholder${i>=MAX_CLIPS_VISIBLES?' clip-hidden':''}" onclick="openVideo('${esc(c.video)}')"
            data-video="${esc(c.video)}" data-thumb="${esc(c.thumb||'')}" ${c.thumb?`style="background-image:url('${esc(c.thumb)}')"`:''}>
         <div class="vp-overlay"></div>
@@ -3951,6 +4067,7 @@ function insightsBoxHtml(titulo, items){
    el segundo 1,5 (#t=1.5), cargado solo cuando entra en pantalla. */
 const FRAME_T = 1.5;
 function activarFotogramas(raiz){
+  resolverAcademia(raiz);
   const tiles = raiz.querySelectorAll('.video-placeholder[data-video]');
   const cargarFrame = tile => {
     if(tile.querySelector('.vp-frame')) return;
