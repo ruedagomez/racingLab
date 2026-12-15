@@ -1,7 +1,7 @@
 {
   "name": "racing-lab-functions",
   "description": "Cloud Functions Racing Lab - scraper lapreferente",
-  "engines": { "node": "20" },
+  "engines": { "node": "22" },
   "main": "index.js",
   "dependencies": {
     "firebase-admin": "^12.1.0",
