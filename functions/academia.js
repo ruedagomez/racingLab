@@ -112,7 +112,7 @@ function crearDropbox({ refreshToken, appKey = APP_KEY, fetchFn = (...a) => fetc
     async enlaceTemporal(idODir) { return rpc("files/get_temporary_link", { path: idODir }); },
     async enlaceSubida(ruta) {
       const r = await rpc("files/get_temporary_upload_link", {
-        commit_info: { path: ruta, mode: "add", autorename: true, mute: true }, duration: 14400,
+        commit_info: { path: ruta, mode: "add", autorename: false, mute: true }, duration: 14400,
       });
       return r.link;
     },
@@ -234,8 +234,12 @@ const ACCIONES = {
   },
 
   async registrar(ctx, d, usuario) {
-    if (!/^id:[A-Za-z0-9_-]+$/.test(String(d.dropboxId || ""))) throw malPedido("Falta el archivo de Dropbox.");
-    let meta = await ctx.dbx.metadatos(d.dropboxId);
+    // Una subida por enlace temporal solo devuelve el hash del contenido, no el id:
+    // el archivo se localiza por su ruta (la que dio prepararSubida) o por id.
+    const porId = /^id:[A-Za-z0-9_-]+$/.test(String(d.dropboxId || ""));
+    const porRuta = typeof d.ruta === "string" && d.ruta.toLowerCase().startsWith(C.ROOT.toLowerCase() + "/");
+    if (!porId && !porRuta) throw malPedido("Falta el archivo de Dropbox.");
+    let meta = await ctx.dbx.metadatos(porId ? d.dropboxId : d.ruta);
     if (meta[".tag"] !== "file" || !C.esVideo(meta.name)) throw malPedido("Eso no es un vídeo.");
     if (C.enPapelera(meta.path_lower) || !C.coleccionDeRuta(meta.path_lower)) throw malPedido("Ese archivo no está en La Academia.");
     const docId = C.docIdDeDropbox(meta.id);
@@ -248,7 +252,7 @@ const ACCIONES = {
     if (d.normalizar) meta = await normalizarArchivo(ctx, meta, ficha);
     const doc = limpiar({
       ...base, ...ficha,
-      id: docId, origen: "archivo", dropboxId: d.dropboxId,
+      id: docId, origen: "archivo", dropboxId: meta.id,
       ruta: meta.path_lower, nombreArchivo: meta.name,
       subidoPor: base.subidoPor || (C.USUARIOS.includes(d.subidoPor) ? d.subidoPor : usuario),
       subidoEn: base.subidoEn || meta.server_modified || ctx.ahora().toISOString(),

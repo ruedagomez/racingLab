@@ -881,8 +881,9 @@ function subirConProgreso(url, file, onProg) {
     x.setRequestHeader('Content-Type', 'application/octet-stream');
     x.upload.onprogress = (ev) => { if (ev.lengthComputable) onProg(ev.loaded / ev.total); };
     x.onload = () => {
-      let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
-      if (x.status >= 200 && x.status < 300 && j.id) res(j);
+      /* Dropbox responde solo con el hash del contenido (sin id): el archivo se registra por su ruta */
+      if (x.status >= 200 && x.status < 300) res();
+      else if (x.status === 409) rej(new Error('Ya existe un clip con ese nombre en Dropbox. Cambia un poco la descripción.'));
       else rej(new Error('Dropbox no aceptó el archivo (' + x.status + ').'));
     };
     x.onerror = () => rej(new Error('Se cortó la subida. Comprueba la conexión e inténtalo otra vez.'));
@@ -917,9 +918,9 @@ async function ejecutarSubida(ficha) {
     set(2, 'Preparando…');
     const [prep, cap] = await Promise.all([api('prepararSubida', { nombre, tamano: file.size, ficha }), capturaLocal(file)]);
     set(5, 'Subiendo a Dropbox…');
-    const meta = await subirConProgreso(prep.link, file, (p) => set(Math.round(5 + p * 90), 'Subiendo a Dropbox… ' + Math.round(p * 100) + ' %'));
+    await subirConProgreso(prep.link, file, (p) => set(Math.round(5 + p * 90), 'Subiendo a Dropbox… ' + Math.round(p * 100) + ' %'));
     set(97, 'Registrando…');
-    await api('registrar', { dropboxId: meta.id, ficha, thumb: cap.thumb || undefined, dur: cap.dur || undefined, subidoPor: S.usuario });
+    await api('registrar', { ruta: prep.ruta, ficha, thumb: cap.thumb || undefined, dur: cap.dur || undefined, subidoPor: S.usuario });
     aviso('Clip subido: ' + nombre);
   } finally { subiendo = false; }
 }
