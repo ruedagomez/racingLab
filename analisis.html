@@ -3103,6 +3103,14 @@ function renderEditor(){
   html += taBlock('ta-fortalezas','Fortalezas del rival','',arrToLines(inf.fortalezas));
   html += taBlock('ta-debilidades','Debilidades / A explotar','',arrToLines(inf.debilidades));
   html += taBlock('ta-planPartido','Plan de partido','Tu síntesis del análisis, ya lista para dar al equipo: una idea por línea — se convierten en viñetas del informe.',arrToLines(inf.planPartido));
+  html += `<div class="ed-block">
+    <div class="ed-block-title">Plan de partido · Clips de referencia</div>
+    <div class="ed-hint">Comportamientos de otros equipos que queremos imitar. Se eligen de La Academia y los jugadores solo los ven, sin comentarios.</div>
+    <div class="clip-list" id="clips-planPartido">${clipListHtml('planPartido')}</div>
+    <div class="clip-add">
+      <button class="btn btn-ghost btn-sm" onclick="abrirSelectorAcademia('planPartido')" title="Añadir un clip ya clasificado en La Academia">📚 Desde La Academia</button>
+    </div>
+  </div>`;
 
   html += `<div class="ed-sec">09 · Post-partido</div>`;
   {
@@ -4334,6 +4342,7 @@ window.openInforme = async function(iid){
     ${inf.planPartido && inf.planPartido.length ? `
     <div class="subsection-title" style="margin-top:24px;">Plan de partido</div>
     ${bulletsHtml(inf.planPartido)}`:''}
+    ${clipsHtml(inf.bloques?.planPartido?.clips, 'Plan de partido')}
   </section>
 
   <section class="inf-section" id="s-post" style="padding-bottom:90px;">
