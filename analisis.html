@@ -267,6 +267,10 @@ img,svg,video{max-width:100%;}
 .clip-row .cl-del{color:var(--inj);background:none;font-size:14px;padding:2px 6px;}
 .clip-row .cl-edit{color:var(--mid);background:none;font-size:13px;padding:2px 6px;}
 .clip-row .cl-edit:hover{color:var(--r);}
+.clip-row .cl-star{color:var(--mid);background:none;font-size:15px;line-height:1;padding:2px 6px;opacity:.65;transition:color .15s,opacity .15s,transform .15s;}
+.clip-row .cl-star:hover{color:var(--i-amber);opacity:1;transform:scale(1.12);}
+.clip-row.is-key{border-color:color-mix(in srgb,var(--i-amber) 55%,var(--bdr));background:linear-gradient(90deg,color-mix(in srgb,var(--i-amber) 11%,var(--bg)),var(--bg) 70%);}
+.clip-row.is-key .cl-star{color:var(--i-amber);opacity:1;}
 .clip-row-edit{flex-direction:column;align-items:stretch;gap:6px;background:var(--i-card,#fff);border-color:var(--r);}
 .clip-row-edit input{font-size:12px;padding:6px 9px;border:1px solid var(--bdr);border-radius:6px;width:100%;}
 .clip-row-edit button{align-self:flex-start;}
@@ -340,6 +344,10 @@ img,svg,video{max-width:100%;}
 .vp-play{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:rgba(232,25,44,.9);display:flex;align-items:center;justify-content:center;box-shadow:0 0 24px rgba(232,25,44,.5);transition:.2s;z-index:2;flex-shrink:0;}
 .vp-play svg{width:16px;height:16px;fill:#fff;margin-left:3px;}
 .vp-label{position:absolute;bottom:8px;left:10px;right:10px;font-size:10px;font-weight:600;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8);z-index:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.video-placeholder.is-key{border-color:var(--i-amber);box-shadow:0 0 0 1px color-mix(in srgb,var(--i-amber) 45%,transparent),0 10px 24px -12px color-mix(in srgb,var(--i-amber) 70%,transparent);}
+.video-placeholder.is-key .vp-label{font-weight:700;}
+.vp-key{position:absolute;top:7px;right:7px;z-index:3;display:flex;align-items:center;gap:4px;font-size:9px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;padding:3px 9px 3px 7px;border-radius:999px;background:linear-gradient(135deg,#f7d98a,#d6a23e);color:#3a2706;box-shadow:0 2px 8px rgba(0,0,0,.35);}
+.video-label .video-key-count{color:var(--i-amber);margin-left:6px;}
 .vp-tag{position:absolute;top:8px;left:8px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:2px 7px;border-radius:3px;background:rgba(232,25,44,.8);color:#fff;z-index:2;}
 .inf-close{position:fixed;top:14px;right:16px;z-index:220;background:rgba(0,0,0,.55);color:#fff;border-radius:8px;padding:8px 15px;font-size:12px;font-weight:600;backdrop-filter:blur(4px);}
 /* Interruptor claro/oscuro DENTRO del informe: el del topbar queda tapado
@@ -2284,6 +2292,20 @@ function getBloqueRef(key){
   return currentInforme.bloques[key];
 }
 let clipEditando = null;
+/* Clip clave: se marca con la estrella y pasa al principio del bloque (los clave van siempre primero) */
+function starBtn(bkey, idx, c){
+  return `<button class="cl-star" onclick="toggleClave('${bkey}',${idx})" aria-pressed="${c.destacado?'true':'false'}"
+    title="${c.destacado?'Quitar de clips clave':'Marcar como clip clave: sale el primero y resaltado'}">${c.destacado?'★':'☆'}</button>`;
+}
+window.toggleClave = function(bkey, idx){
+  const arr = getBloqueRef(bkey).clips;
+  const [c] = arr.splice(idx,1);
+  c.destacado = !c.destacado;
+  if(!c.destacado) delete c.destacado;
+  arr.splice(arr.filter(x=>x.destacado).length, 0, c);   // al final de los clave / justo tras ellos
+  clipEditando = null;
+  document.getElementById(`clips-${bkey}`).innerHTML = clipListHtml(bkey);
+};
 function clipListHtml(bkey){
   const clips = getBloqueRef(bkey).clips || [];
   return clips.map((c,idx)=>{
@@ -2296,9 +2318,10 @@ function clipListHtml(bkey){
       </div>`;
       }
       return `
-    <div class="clip-row">
+    <div class="clip-row${c.destacado?' is-key':''}">
       <span class="cl-lab">🎬 ${esc(c.label)||'Clip'}</span>
       <span class="cl-url">📚 La Academia</span>
+      ${starBtn(bkey,idx,c)}
       <button class="cl-edit" onclick="editarClip('${bkey}',${idx})" title="Cambiar la etiqueta de este clip">✎</button>
       <button class="cl-del" onclick="delClip('${bkey}',${idx})">✕</button>
     </div>`;
@@ -2313,9 +2336,10 @@ function clipListHtml(bkey){
       </div>`;
     }
     return `
-    <div class="clip-row">
+    <div class="clip-row${c.destacado?' is-key':''}">
       <span class="cl-lab">🎬 ${esc(c.label)||'Clip'}</span>
       <span class="cl-url">${esc(c.video)}</span>
+      ${starBtn(bkey,idx,c)}
       <button class="cl-edit" onclick="editarClip('${bkey}',${idx})" title="Editar el enlace de este clip">✎</button>
       <button class="cl-del" onclick="delClip('${bkey}',${idx})">✕</button>
     </div>`;
@@ -3387,23 +3411,29 @@ function videoLinksReportHtml(links){
 const MAX_CLIPS_VISIBLES = 8;
 function clipsHtml(clips, tag){
   if(!clips || !clips.length) return '';
+  // Los clips clave van primero (orden estable) y con un resaltado propio.
+  clips = [...clips.filter(c=>c.destacado), ...clips.filter(c=>!c.destacado)];
+  const nClave = clips.filter(c=>c.destacado).length;
+  const llave = c => c.destacado ? '<div class="vp-key" title="Clip clave de este bloque">★ Clave</div>' : '';
   const tiles = clips.map((c,i)=> c.academia ? `
-      <div class="video-placeholder${i>=MAX_CLIPS_VISIBLES?' clip-hidden':''}" onclick="openAcademia('${esc(c.academia)}')"
+      <div class="video-placeholder${i>=MAX_CLIPS_VISIBLES?' clip-hidden':''}${c.destacado?' is-key':''}" onclick="openAcademia('${esc(c.academia)}')"
            data-academia="${esc(c.academia)}">
         <div class="vp-overlay"></div>
         <div class="vp-play"><svg viewBox="0 0 10 10"><path d="M3 2l5 3-5 3z" fill="#fff"/></svg></div>
+        ${llave(c)}
         <div class="vp-tag">${esc(tag)}</div>
         <div class="vp-label">${esc(c.label)||'Ver clip'}</div>
       </div>` : `
-      <div class="video-placeholder${i>=MAX_CLIPS_VISIBLES?' clip-hidden':''}" onclick="openVideo('${esc(c.video)}')"
+      <div class="video-placeholder${i>=MAX_CLIPS_VISIBLES?' clip-hidden':''}${c.destacado?' is-key':''}" onclick="openVideo('${esc(c.video)}')"
            data-video="${esc(c.video)}" data-thumb="${esc(c.thumb||'')}" ${c.thumb?`style="background-image:url('${esc(c.thumb)}')"`:''}>
         <div class="vp-overlay"></div>
         <div class="vp-play"><svg viewBox="0 0 10 10"><path d="M3 2l5 3-5 3z" fill="#fff"/></svg></div>
+        ${llave(c)}
         <div class="vp-tag">${esc(tag)}</div>
         <div class="vp-label">${esc(c.label)||'Ver clip'}</div>
       </div>`).join('');
   const extra = clips.length - MAX_CLIPS_VISIBLES;
-  return `<div class="video-section"><div class="video-label">Referencias en vídeo · ${clips.length}</div>
+  return `<div class="video-section"><div class="video-label">Referencias en vídeo · ${clips.length}${nClave?`<span class="video-key-count">★ ${nClave} clave</span>`:''}</div>
     <div class="video-grid compact">${tiles}</div>
     ${extra>0?`<button class="clip-more" onclick="verMasClips(this)">Ver ${extra} clips más</button>`:''}</div>`;
 }
