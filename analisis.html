@@ -908,6 +908,10 @@ tr.alt-row td:first-child{box-shadow:inset 3px 0 0 rgba(15,118,110,.55);}
     <video id="modalVideo" controls playsinline webkit-playsinline style="width:100%;border-radius:10px;background:#000;display:block;max-height:80vh;object-fit:contain;">
       <source id="modalVideoSrc" src="" type="video/mp4">
     </video>
+    <div id="videoActions" style="display:none;margin-top:12px;text-align:right;">
+      <button id="videoDl" type="button" onclick="descargarClip()" title="Guardar este clip en tu dispositivo"
+        style="background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;font-family:inherit;font-weight:600;font-size:13px;padding:10px 16px;border-radius:8px;cursor:pointer;">⬇ Descargar clip</button>
+    </div>
   </div>
 </div>
 
@@ -1273,7 +1277,7 @@ window.openAcademia = async function(id){
   toast('Cargando clip…');
   try{
     const r = await academiaApi('clipReproduccion', { id });
-    openVideo(r.url);
+    openVideo(r.url, { academia: id });
   }catch(e){ toast('No se pudo cargar el clip: ' + e.message); }
 };
 /* Informe: miniaturas de los clips de La Academia (una sola llamada por pantalla) */
@@ -5410,7 +5414,30 @@ window.dpGuardar = async function(){
 };
 
 /* ══════════ VÍDEO MODAL ══════════ */
-window.openVideo = function(url){
+/* Descarga del clip desde el visor. Los clips de Dropbox se bajan con el enlace dl=1;
+   los de La Academia piden el enlace al pulsar (no se crea ninguno hasta entonces). */
+let clipDescargable = null;
+function dropboxDescarga(url){
+  if(!/^https?:\/\/([a-z0-9-]+\.)*(dropbox\.com|dropboxusercontent\.com)\//i.test(url||'')) return null;
+  if(/[?&](raw|dl)=\d/.test(url)) return url.replace(/([?&])(raw|dl)=\d/, '$1dl=1');
+  return url + (url.includes('?') ? '&' : '?') + 'dl=1';
+}
+window.descargarClip = async function(){
+  if(!clipDescargable) return;
+  const b = document.getElementById('videoDl'), txt = b.textContent;
+  b.disabled = true; b.textContent = 'Preparando…';
+  try{
+    let url = clipDescargable.url;
+    if(clipDescargable.academia) url = (await academiaApi('clipDescarga', { id: clipDescargable.academia })).url;
+    const a = document.createElement('a');
+    a.href = url; a.download = ''; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+  }catch(e){ toast('No se pudo descargar el clip: ' + e.message); }
+  finally{ b.disabled = false; b.textContent = txt; }
+};
+window.openVideo = function(url, opts){
+  clipDescargable = (opts && opts.academia) ? { academia: opts.academia } : (dropboxDescarga(url) ? { url: dropboxDescarga(url) } : null);
+  document.getElementById('videoActions').style.display = clipDescargable ? 'block' : 'none';
   const modal = document.getElementById('videoModal');
   const src = document.getElementById('modalVideoSrc');
   const video = document.getElementById('modalVideo');
@@ -5427,6 +5454,7 @@ window.openVideo = function(url){
   video.addEventListener('loadedmetadata', onMeta);
 };
 window.closeVideo = function(){
+  clipDescargable = null;
   const modal = document.getElementById('videoModal');
   const video = document.getElementById('modalVideo');
   video.pause(); document.getElementById('modalVideoSrc').src=''; video.load();

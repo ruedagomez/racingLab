@@ -110,6 +110,33 @@ function crearDropbox({ refreshToken, appKey = APP_KEY, fetchFn = (...a) => fetc
         }));
     },
     async enlaceTemporal(idODir) { return rpc("files/get_temporary_link", { path: idODir }); },
+    /** Enlace público de Dropbox con dl=1 (fuerza la descarga). Reutiliza el que ya exista. */
+    async enlaceDescarga(id) {
+      const aDescarga = (u) => (/[?&]dl=\d/.test(u) ? u.replace(/([?&])dl=\d/, "$1dl=1") : u + (u.includes("?") ? "&" : "?") + "dl=1");
+      const sinPermiso = (e) => /insufficient_scope|missing_scope/.test(e.resumen || "");
+      const faltaScope = () => new ErrorAcademia("failed-precondition",
+        "La app de Dropbox no tiene el permiso sharing.write (ni sharing.read). Actívalo en su panel y vuelve a conectar.");
+      let url = "";
+      try {
+        url = (await rpc("sharing/create_shared_link_with_settings", { path: id, settings: { requested_visibility: "public", access: "viewer" } })).url;
+      } catch (e) {
+        if (sinPermiso(e)) throw faltaScope();
+        if (/shared_link_already_exists/.test(e.resumen || "")) url = "";
+        else if (/settings_error|not_allowed|policy|disallowed/.test(e.resumen || "")) {
+          // cuentas de equipo con la visibilidad restringida: se reintenta sin forzarla
+          try { url = (await rpc("sharing/create_shared_link_with_settings", { path: id })).url; }
+          catch (e2) { if (sinPermiso(e2)) throw faltaScope(); if (!/shared_link_already_exists/.test(e2.resumen || "")) throw e2; }
+        } else throw e;
+      }
+      if (!url) {
+        let l;
+        try { l = await rpc("sharing/list_shared_links", { path: id, direct_only: true }); }
+        catch (e) { if (sinPermiso(e)) throw faltaScope(); throw e; }
+        url = ((l.links || [])[0] || {}).url || "";
+      }
+      if (!url) throw new ErrorAcademia("internal", "Dropbox no ha devuelto un enlace de descarga.");
+      return aDescarga(url);
+    },
     async enlaceSubida(ruta) {
       const r = await rpc("files/get_temporary_upload_link", {
         commit_info: { path: ruta, mode: "add", autorename: false, mute: true }, duration: 14400,
@@ -194,7 +221,7 @@ async function recalcularComentarios(ref) {
 
 /* Acciones de solo lectura que usa analisis.html para mostrar clips a los jugadores
    en un informe: no exigen nombre de usuario ni devuelven comentarios. */
-const ACCIONES_PUBLICAS = new Set(["clipsInforme", "clipsInfo", "clipReproduccion"]);
+const ACCIONES_PUBLICAS = new Set(["clipsInforme", "clipsInfo", "clipReproduccion", "clipDescarga"]);
 const IDS_CLIP = /^[A-Za-z0-9_-]{1,120}$/;
 const vistaClip = (id, c, conMiniatura) => limpiar({
   id, descripcion: c.descripcion || "", momento: c.momento || "", coleccion: c.coleccion || "",
@@ -225,6 +252,16 @@ const ACCIONES = {
       if (s.exists && !s.data().eliminado && s.data().origen === "archivo") clips[id] = vistaClip(id, s.data(), true);
     }));
     return { clips };
+  },
+
+  /** Enlace de descarga directa de un clip, creado solo cuando alguien pulsa «Descargar». */
+  async clipDescarga(ctx, d) {
+    if (!IDS_CLIP.test(String(d.id || ""))) throw malPedido("Falta el clip.");
+    const { data } = await cargarDoc(ctx, d.id);
+    if (data.eliminado || data.origen !== "archivo") throw noExiste("Ese clip ya no está disponible.");
+    const meta = await ctx.dbx.metadatos(data.dropboxId);
+    if (!C.coleccionDeRuta(meta.path_lower)) throw malPedido("Ese archivo no es de La Academia.");
+    return { url: await ctx.dbx.enlaceDescarga(data.dropboxId), nombre: meta.name || "" };
   },
 
   /** Enlace temporal (4 h) para reproducir un clip desde un informe. */
