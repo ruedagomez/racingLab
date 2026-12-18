@@ -194,6 +194,14 @@ kbd{font-family:var(--ff-m);font-size:11.5px;border:1px solid var(--line);border
 .pop button{text-align:left;border:0;background:transparent;min-height:38px;padding:0 10px;border-radius:7px}
 .pop button:hover{background:var(--surface-2)}
 .rel{position:relative}
+.trl{display:flex;flex-direction:column;gap:10px}
+.trr{display:grid;grid-template-columns:84px 1fr auto;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.trr .tt{width:84px;aspect-ratio:16/9;border-radius:8px;background:var(--surface-2);overflow:hidden;display:grid;place-items:center;color:var(--ink-3);font:600 12px var(--ff-m)}
+.trr .tt img{width:100%;height:100%;object-fit:cover}
+.trr h3{margin:0 0 4px;font:600 15px var(--ff-d);overflow-wrap:anywhere}
+.trr .who{font-size:12.5px;color:var(--ink-3);display:flex;gap:6px;flex-wrap:wrap}
+.trr .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:720px){.trr{grid-template-columns:64px 1fr}.trr .tt{width:64px}.trr .acts{grid-column:1/-1;justify-content:flex-start}}
 .banner{background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 50%,var(--line));border-radius:10px;padding:10px 12px;font-size:13.5px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 
 /* ── Acceso ── */
@@ -354,7 +362,7 @@ const S = {
   usuario: ls.get('ac_usuario') || '',
   archivos: [], clips: [], listas: [], items: [], cargado: false, error: '',
   col: 'todas', vista: 'todos', mom: '', prot: '', val: '', autor: '', tag: '', q: '', orden: 'recientes', lista: '',
-  vistos: new Set(),
+  vistos: new Set(), nPapelera: 0, papelera: null,
   det: null,         // {item, comentarios, ...}
 };
 function cargarVistos() {
@@ -439,7 +447,8 @@ async function recargar(silencioso) {
   if (!silencioso) { S.error = ''; $('#estado').textContent = 'Cargando…'; }
   try {
     const r = await api('listar');
-    S.archivos = r.archivos || []; S.clips = r.clips || []; S.listas = r.listas || [];
+    S.archivos = r.archivos || []; S.clips = r.clips || []; S.listas = r.listas || []; S.nPapelera = r.nPapelera || 0;
+    if (S.vista === 'papelera' && S.papelera) cargarPapelera();
     S.cargado = true; S.error = '';
     construirItems();
     pintar();
@@ -524,6 +533,7 @@ function pintarNav() {
     { id: 'mias', t: 'Mis subidas', n: cuenta((i) => !i.pendiente && i.subidoPor === S.usuario) },
     { id: 'sinver', t: 'Sin ver', n: cuenta(sinVer) },
     { id: 'listas', t: 'Listas', n: S.listas.length },
+    { id: 'papelera', t: 'Papelera', n: S.papelera ? S.papelera.items.length : S.nPapelera },
   ];
   $('#navVistas').innerHTML = vistas.map((v) => `<button type="button" data-vista="${v.id}" aria-current="${S.vista === v.id}">${v.t}<span class="n">${v.n}</span></button>`).join('');
 }
@@ -544,7 +554,9 @@ function pintarFiltros() {
   if (S.tag && !top.some(([t]) => t === S.tag)) top.push([S.tag, tags[S.tag] || 0]);
   $('#chipsTags').innerHTML = top.map(([t, n]) => `<button class="chip tag" type="button" data-tag="${esc(t)}" aria-pressed="${S.tag === t}">#${esc(t)} <span class="c">${n}</span></button>`).join('');
   $('#btnLimpiar').hidden = !(S.mom || S.prot || S.val || S.autor || S.tag || S.q || S.lista);
-  $('#dropHint').hidden = S.vista === 'pendientes';
+  $('#dropHint').hidden = S.vista === 'pendientes' || S.vista === 'papelera';
+  const verFiltros = S.vista !== 'papelera';
+  $('#chipsMom').hidden = $('#chipsMom').nextElementSibling.hidden = $('#chipsTags').hidden = !verFiltros;
 }
 
 function miniatura(i) {
@@ -589,6 +601,7 @@ function pintarContenido() {
   }
   if (!S.cargado) { cont.innerHTML = ''; return; }
   if (S.vista === 'listas' && !S.lista) return pintarListas();
+  if (S.vista === 'papelera') return pintarPapelera();
   const v = visibles();
   const lista = S.lista ? S.listas.find((l) => l.id === S.lista) : null;
   $('#conteo').textContent = (lista ? `Lista «${lista.nombre}» · ` : '') + v.length + (v.length === 1 ? ' clip' : ' clips');
@@ -601,6 +614,86 @@ function pintarContenido() {
     return;
   }
   cont.innerHTML = cab + `<div class="grid">${v.map(tarjeta).join('')}</div>`;
+}
+/* ══════════ papelera ══════════ */
+async function cargarPapelera() {
+  try {
+    const r = await api('papeleraListar');
+    S.papelera = { items: r.items || [] }; S.nPapelera = S.papelera.items.length;
+  } catch (e) { S.papelera = { items: [], error: e.message }; }
+  if (S.vista === 'papelera') pintar();
+}
+function pintarPapelera() {
+  const cont = $('#contenido');
+  if (!S.papelera) { $('#conteo').textContent = ''; cont.innerHTML = '<div class="empty">Cargando papelera…</div>'; cargarPapelera(); return; }
+  const its = S.papelera.items;
+  $('#conteo').textContent = its.length + (its.length === 1 ? ' clip' : ' clips');
+  const cab = `<div class="banner" style="margin-bottom:12px">Aquí quedan los clips eliminados. Cualquiera del cuerpo técnico puede restaurarlos${S.usuario === 'Carlos' ? '; tú puedes borrarlos definitivamente con tu PIN.' : '. Solo Carlos puede borrarlos definitivamente.'}</div>`;
+  if (S.papelera.error) { cont.innerHTML = cab + `<div class="err-box" role="alert">${esc(S.papelera.error)}</div>`; return; }
+  if (!its.length) { cont.innerHTML = cab + '<div class="empty"><b>La papelera está vacía</b>Los clips que elimines de la biblioteca aparecerán aquí.</div>'; return; }
+  cont.innerHTML = cab + '<div class="trl">' + its.map((i) => {
+    const m = C.momento(i.momento), col = C.coleccion(i.coleccion);
+    const cod = i.coleccion === 'abp' ? 'ABP' : (i.momento || '·');
+    const th = miniatura(i);
+    const titulo = i.descripcion || i.nombreArchivo || '(sin descripción)';
+    return `<div class="trr" data-id="${esc(i.id)}">
+      <div class="tt">${th ? `<img src="${esc(th)}" alt="" loading="lazy">` : esc(cod)}</div>
+      <div><h3>${esc(titulo)}</h3><div class="who"><span>Eliminado por ${esc(i.eliminadoPor || '—')}</span><span>·</span><span>${esc(hace(i.eliminadoEn))}</span>${m ? `<span>·</span><span>${esc(m.id)}</span>` : ''}${col ? `<span>·</span><span>${esc(col.etiqueta)}</span>` : ''}${i.origen === 'enlace' ? `<span>·</span><span>${esc(C.NOMBRE_PLATAFORMA[i.plataforma] || 'Enlace')}</span>` : ''}</div></div>
+      <div class="acts">
+        ${i.origen === 'enlace' ? `<a class="btn sm" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Abrir original ↗</a>` : '<button class="btn sm" type="button" data-tr="ver">Ver</button>'}
+        <button class="btn sm pri" type="button" data-tr="restaurar">Restaurar</button>
+        ${S.usuario === 'Carlos' ? '<button class="btn sm danger" type="button" data-tr="borrar">Borrar definitivamente</button>' : ''}
+      </div></div>`;
+  }).join('') + '</div>';
+}
+$('#contenido').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-tr]');
+  if (!b || !S.papelera) return;
+  const id = b.closest('[data-id]').dataset.id;
+  const it = S.papelera.items.find((x) => x.id === id);
+  if (!it) return;
+  const a = b.dataset.tr;
+  if (a === 'ver') {
+    b.disabled = true;
+    try {
+      const r = await api('papeleraVer', { id });
+      abrirDlg(`<div class="dlg"><header><h2>${esc(it.descripcion || it.nombreArchivo || 'Clip')}</h2><button class="x" type="button" data-r="0" aria-label="Cerrar">×</button></header>
+        <div class="content"><video src="${esc(r.url)}" controls autoplay style="width:100%;max-height:60vh;background:#000;border-radius:8px"></video></div></div>`)
+        .querySelector('[data-r="0"]').addEventListener('click', cerrarDlg);
+    } catch (er) { aviso(er.message, true); }
+    b.disabled = false;
+    return;
+  }
+  if (a === 'restaurar') {
+    b.disabled = true;
+    try { await accion('papeleraRestaurar', { id }, 'Restaurado.'); S.papelera = null; await recargar(true); }
+    catch (er) { b.disabled = false; }
+    return;
+  }
+  if (a === 'borrar') return dialogoBorrarDefinitivo(it);
+});
+function dialogoBorrarDefinitivo(it) {
+  const d = abrirDlg(`<form class="dlg" autocomplete="off"><header><h2>Borrar definitivamente</h2></header>
+    <div class="content">
+      <p style="margin:0"><b>${esc(it.descripcion || it.nombreArchivo || 'Clip')}</b> se borra para todos, con sus comentarios. Dropbox lo conserva solo durante su propio periodo de recuperación.</p>
+      <div class="field"><label for="pinBorrar">PIN de Carlos</label><input class="input" id="pinBorrar" type="password" inputmode="text" autocomplete="off" maxlength="100" required></div>
+      <div class="err-box" id="pinErr" role="alert" hidden></div>
+    </div>
+    <footer><button class="btn" type="button" data-r="0">Cancelar</button><button class="btn danger" type="submit" id="pinOk">Borrar definitivamente</button></footer></form>`);
+  const inp = d.querySelector('#pinBorrar'); inp.focus();
+  d.querySelector('[data-r="0"]').addEventListener('click', cerrarDlg);
+  d.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const ok = d.querySelector('#pinOk'), er = d.querySelector('#pinErr');
+    ok.disabled = true; ok.textContent = 'Borrando…'; er.hidden = true;
+    try {
+      await api('papeleraBorrar', { id: it.id, pin: inp.value });
+      cerrarDlg(); aviso('Borrado definitivamente.'); S.papelera = null; await recargar(true);
+    } catch (e) {
+      er.textContent = e.message; er.hidden = false; inp.value = ''; inp.focus();
+      ok.disabled = false; ok.textContent = 'Borrar definitivamente';
+    }
+  });
 }
 function pintarListas() {
   $('#conteo').textContent = S.listas.length + (S.listas.length === 1 ? ' lista' : ' listas');
@@ -622,7 +715,7 @@ document.addEventListener('error', (e) => {
 /* ══════════ eventos de la biblioteca ══════════ */
 function limpiarFiltros() { S.mom = S.prot = S.val = S.autor = S.tag = S.q = ''; S.lista = ''; $('#q').value = ''; }
 $('#navCols').addEventListener('click', (e) => { const b = e.target.closest('[data-col]'); if (!b) return; S.col = b.dataset.col; if (S.vista === 'pendientes' || S.vista === 'listas') { S.vista = 'todos'; } S.lista = ''; cerrarMenu(); pintar(); });
-$('#navVistas').addEventListener('click', (e) => { const b = e.target.closest('[data-vista]'); if (!b) return; S.vista = b.dataset.vista; S.lista = ''; cerrarMenu(); pintar(); });
+$('#navVistas').addEventListener('click', (e) => { const b = e.target.closest('[data-vista]'); if (!b) return; S.vista = b.dataset.vista; S.lista = ''; if (S.vista === 'papelera') S.papelera = null; cerrarMenu(); pintar(); });
 $('#chipsMom').addEventListener('click', (e) => { const b = e.target.closest('[data-mom]'); if (!b) return; S.mom = b.dataset.mom; pintar(); });
 $('#chipsTags').addEventListener('click', (e) => { const b = e.target.closest('[data-tag]'); if (!b) return; S.tag = S.tag === b.dataset.tag ? '' : b.dataset.tag; pintar(); });
 $('#fProt').addEventListener('change', (e) => { S.prot = e.target.value; pintar(); });
@@ -1219,7 +1312,7 @@ $('#detalle').addEventListener('click', async (e) => {
   if (a === 'editar') return dialogoFicha({ modo: 'editar', item: i, ficha: { coleccion: i.coleccion, momento: i.momento || '', abpTipo: i.abpTipo || '', protagonista: i.protagonista, valoracion: i.valoracion || '', descripcion: i.descripcion, tags: (i.tags || []).slice() } });
   if (a === 'clasificar') return dialogoFicha({ modo: 'clasificar', item: i, ficha: { coleccion: i.coleccion, momento: i.momento, abpTipo: i.abpTipo, protagonista: i.protagonista, valoracion: '', descripcion: i.descripcion, tags: [] } });
   if (a === 'papelera') {
-    const txt = i.origen === 'archivo' ? 'El archivo se mueve a la carpeta _papelera de Dropbox (se puede recuperar desde allí) y desaparece de La Academia.' : 'El enlace desaparece de La Academia.';
+    const txt = i.origen === 'archivo' ? 'El clip pasa a la Papelera: cualquiera del cuerpo técnico puede restaurarlo. Solo Carlos puede borrarlo definitivamente.' : 'El enlace pasa a la Papelera: cualquiera puede restaurarlo. Solo Carlos puede borrarlo definitivamente.';
     if (!(await confirmar('Mover a la papelera', txt, 'Mover a la papelera', true))) return;
     try { await accion('papelera', { id: i.id, dropboxId: i.origen === 'archivo' ? i.archivo.id : undefined }, 'Movido a la papelera.'); cerrarDetalle(); await recargar(true); } catch (er) {}
     return;

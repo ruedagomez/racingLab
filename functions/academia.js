@@ -17,7 +17,11 @@
  *    directamente por quien conozca la clave pública de Firebase. Los datos
  *    son de baja sensibilidad (fichas y comentarios), pero no están blindados.
  *
- * Nada se borra de forma definitiva: "borrar" mueve a _papelera.
+ * "Borrar" mueve a _papelera (cualquiera puede restaurar). El borrado
+ * definitivo solo lo hace Carlos y exige un PIN que vive en el servidor como
+ * secreto (ACADEMIA_PIN_CARLOS); tras 5 fallos seguidos se bloquea 15 minutos.
+ * Dropbox conserva por su cuenta los archivos eliminados durante su periodo de
+ * recuperación: borrar aquí no garantiza que desaparezcan de Dropbox al instante.
  */
 "use strict";
 
@@ -28,10 +32,15 @@ const crypto = require("node:crypto");
 const C = require("./academia-core");
 
 const DROPBOX_REFRESH_TOKEN = defineSecret("DROPBOX_REFRESH_TOKEN");
+const ACADEMIA_PIN_CARLOS = defineSecret("ACADEMIA_PIN_CARLOS");
 const APP_KEY = "myo4q3uz371fn0a"; // público (PKCE): el mismo de analisis.html y conectar_dropbox.py
 
 const COL_CLIPS = "academiaClips";
 const COL_LISTAS = "academiaListas";
+const COL_USO = "academiaUso";
+const COL_AUDITORIA = "academiaAuditoria";
+const MAX_FALLOS_PIN = 5;
+const BLOQUEO_PIN_MS = 15 * 60 * 1000;
 
 class ErrorAcademia extends Error {
   constructor(codigo, mensaje) { super(mensaje); this.codigo = codigo; }
@@ -148,6 +157,8 @@ function crearDropbox({ refreshToken, appKey = APP_KEY, fetchFn = (...a) => fetc
       try { await rpc("files/create_folder_v2", { path: ruta, autorename: false }); }
       catch (e) { if (e.codigo !== "already-exists") throw e; }
     },
+    /** Borra el archivo (Dropbox lo guarda en sus «archivos eliminados» durante su periodo de recuperación). */
+    async eliminar(ruta) { await rpc("files/delete_v2", { path: ruta }); },
     async mover(desde, hasta) {
       const r = await rpc("files/move_v2", { from_path: desde, to_path: hasta, autorename: true });
       return r.metadata;
@@ -230,6 +241,32 @@ const vistaClip = (id, c, conMiniatura) => limpiar({
   thumb: conMiniatura ? (c.thumb || undefined) : undefined,
 });
 
+/** Comprueba el PIN de Carlos con comparación en tiempo constante y bloqueo tras fallos seguidos. */
+async function verificarPin(ctx, pin) {
+  const esperado = String(ctx.pinCarlos || "");
+  if (!esperado) throw new ErrorAcademia("failed-precondition", "El PIN de Carlos no está configurado en el servidor. Vuelve a ejecutar el script de despliegue.");
+  const ref = ctx.db.collection(COL_USO).doc("pin");
+  const s = await ref.get();
+  const u = s.exists ? s.data() : {};
+  const ahora = ctx.ahora().getTime();
+  if (u.bloqueadoHasta && ahora < u.bloqueadoHasta) {
+    const min = Math.ceil((u.bloqueadoHasta - ahora) / 60000);
+    throw new ErrorAcademia("resource-exhausted", "Demasiados intentos con PIN incorrecto. Espera " + min + " min.");
+  }
+  const h = (x) => crypto.createHash("sha256").update(String(x)).digest();
+  const bien = crypto.timingSafeEqual(h(texto(pin, 100)), h(esperado));
+  if (bien) {
+    if (u.fallos || u.bloqueadoHasta) await ref.set({ fallos: 0, bloqueadoHasta: 0 });
+    return;
+  }
+  const fallos = (u.fallos || 0) + 1;
+  const bloquear = fallos >= MAX_FALLOS_PIN;
+  await ref.set({ fallos: bloquear ? 0 : fallos, bloqueadoHasta: bloquear ? ahora + BLOQUEO_PIN_MS : 0, ultimoFallo: ctx.ahora().toISOString() });
+  throw new ErrorAcademia("permission-denied", bloquear
+    ? "PIN incorrecto. Se bloquea el borrado definitivo durante 15 minutos."
+    : "PIN incorrecto. " + (MAX_FALLOS_PIN - fallos === 1 ? "Te queda 1 intento." : "Te quedan " + (MAX_FALLOS_PIN - fallos) + " intentos."));
+}
+
 const ACCIONES = {
   async login() { return { ok: true, usuarios: C.USUARIOS }; },
 
@@ -282,7 +319,8 @@ const ACCIONES = {
     ]);
     const clips = snapClips.docs.map((d) => ({ ...d.data(), id: d.id })).filter((c) => !c.eliminado);
     const listas = snapListas.docs.map((d) => ({ ...d.data(), id: d.id }));
-    return { archivos, clips, listas, usuarios: C.USUARIOS, ahora: ctx.ahora().toISOString() };
+    const nPapelera = snapClips.docs.filter((d) => d.data().eliminado).length;
+    return { archivos, clips, listas, nPapelera, usuarios: C.USUARIOS, ahora: ctx.ahora().toISOString() };
   },
 
   async urlReproduccion(ctx, d) {
@@ -390,25 +428,123 @@ const ACCIONES = {
   async papelera(ctx, d, usuario) {
     const ref = ctx.db.collection(COL_CLIPS).doc(String(d.id || ""));
     const snap = await ref.get();
+    const ahora = ctx.ahora().toISOString();
+    // Mueve el archivo a _papelera y devuelve dónde estaba y dónde queda (null si ya no existe en Dropbox).
     const aPapelera = async (idDropbox) => {
       try {
         const meta = await ctx.dbx.metadatos(idDropbox);
         if (!C.coleccionDeRuta(meta.path_lower)) throw malPedido("Ese archivo no es de La Academia.");
         await ctx.dbx.crearCarpeta(C.PAPELERA);
-        await ctx.dbx.mover(meta.path_lower, C.PAPELERA + "/" + C.compacta(C.hoyISO(ctx.ahora())) + "_" + meta.name);
+        const movido = await ctx.dbx.mover(meta.path_lower, C.PAPELERA + "/" + C.compacta(C.hoyISO(ctx.ahora())) + "_" + meta.name);
+        return { id: meta.id, ruta: meta.path_lower, nombre: meta.name, enPapelera: movido && movido.path_lower };
       } catch (e) {
         if (e.codigo !== "not-found") throw e; // si ya no está en Dropbox, solo se retira de la biblioteca
+        return null;
       }
     };
     if (!snap.exists) {
-      // Archivo aún sin clasificar: no tiene ficha, solo el archivo en Dropbox
+      // Archivo aún sin clasificar: no tiene ficha. Se crea una mínima para que aparezca en la papelera y se pueda restaurar.
       if (!/^id:[A-Za-z0-9_-]+$/.test(String(d.dropboxId || ""))) throw noExiste("Ese clip ya no existe.");
-      await aPapelera(d.dropboxId);
+      const m = await aPapelera(d.dropboxId);
+      if (!m) return { ok: true };
+      const p = C.parsearNombre(m.nombre);
+      const docId = C.docIdDeDropbox(m.id);
+      await ctx.db.collection(COL_CLIPS).doc(docId).set(limpiar({
+        id: docId, origen: "archivo", dropboxId: m.id, ruta: m.ruta, nombreArchivo: m.nombre,
+        coleccion: C.coleccionDeRuta(m.ruta) || "video", momento: p.momento || "", abpTipo: p.abpTipo || "",
+        protagonista: p.protagonista || "", descripcion: p.descripcion || m.nombre, tags: [], valoracion: "",
+        subidoPor: "Carlos", subidoEn: ahora, nComentarios: 0,
+        eliminado: true, eliminadoPor: usuario, eliminadoEn: ahora, rutaPapelera: m.enPapelera || undefined,
+      }));
       return { ok: true };
     }
     const data = snap.data();
-    if (data.origen === "archivo") await aPapelera(data.dropboxId);
-    await ref.update({ eliminado: true, eliminadoPor: usuario, eliminadoEn: ctx.ahora().toISOString() });
+    const cambios = { eliminado: true, eliminadoPor: usuario, eliminadoEn: ahora };
+    if (data.origen === "archivo") {
+      const m = await aPapelera(data.dropboxId);
+      if (m) { cambios.ruta = m.ruta; cambios.nombreArchivo = m.nombre; if (m.enPapelera) cambios.rutaPapelera = m.enPapelera; }
+    }
+    await ref.update(cambios);
+    return { ok: true };
+  },
+
+  /** Clips en la papelera (los ve cualquiera del cuerpo técnico). */
+  async papeleraListar(ctx) {
+    const s = await ctx.db.collection(COL_CLIPS).where("eliminado", "==", true).get();
+    const items = s.docs.map((x) => {
+      const c = x.data();
+      return limpiar({
+        id: x.id, origen: c.origen, descripcion: c.descripcion || "", nombreArchivo: c.nombreArchivo || "",
+        coleccion: c.coleccion || "", momento: c.momento || "", abpTipo: c.abpTipo || "", protagonista: c.protagonista || "",
+        plataforma: c.plataforma, url: c.origen === "enlace" ? c.url : undefined,
+        thumb: typeof c.thumb === "string" && c.thumb.length < 40000 ? c.thumb : undefined,
+        subidoPor: c.subidoPor || "", eliminadoPor: c.eliminadoPor || "", eliminadoEn: c.eliminadoEn || "",
+      });
+    }).sort((a, b) => String(b.eliminadoEn).localeCompare(String(a.eliminadoEn)));
+    return { items };
+  },
+
+  /** Enlace temporal para ver un clip que está en la papelera antes de decidir qué hacer con él. */
+  async papeleraVer(ctx, d) {
+    if (!IDS_CLIP.test(String(d.id || ""))) throw malPedido("Falta el clip.");
+    const { data } = await cargarDoc(ctx, d.id);
+    if (!data.eliminado || data.origen !== "archivo") throw noExiste("Ese clip no está en la papelera.");
+    const r = await ctx.dbx.enlaceTemporal(data.dropboxId);
+    if (!r.metadata || !C.enPapelera(r.metadata.path_lower)) throw malPedido("Ese archivo no está en la papelera de La Academia.");
+    return { url: r.link };
+  },
+
+  async papeleraRestaurar(ctx, d, usuario) {
+    if (!IDS_CLIP.test(String(d.id || ""))) throw malPedido("Falta el clip.");
+    const { ref, data } = await cargarDoc(ctx, d.id);
+    if (!data.eliminado) throw malPedido("Ese clip no está en la papelera.");
+    const cambios = { eliminado: false, restauradoPor: usuario, restauradoEn: ctx.ahora().toISOString() };
+    if (data.origen === "archivo") {
+      let meta;
+      try { meta = await ctx.dbx.metadatos(data.dropboxId); }
+      catch (e) {
+        if (e.codigo === "not-found") throw noExiste("El archivo ya no está en Dropbox, no se puede restaurar.");
+        throw e;
+      }
+      if (C.enPapelera(meta.path_lower)) {
+        const destino = String(data.ruta || "");
+        if (!destino || C.enPapelera(destino) || !C.coleccionDeRuta(destino)) throw malPedido("No sé dónde estaba este archivo. Muévelo a mano en Dropbox.");
+        await ctx.dbx.crearCarpeta(destino.slice(0, destino.lastIndexOf("/")));
+        const fin = await ctx.dbx.mover(meta.path_lower, destino);
+        cambios.ruta = fin.path_lower;
+        cambios.nombreArchivo = fin.name;
+      } else if (!C.coleccionDeRuta(meta.path_lower)) {
+        throw malPedido("Ese archivo no es de La Academia.");
+      } else { cambios.ruta = meta.path_lower; cambios.nombreArchivo = meta.name; }
+    }
+    await ref.update(cambios);
+    return { ok: true };
+  },
+
+  /** Borrado definitivo: solo Carlos y con PIN. Queda anotado en academiaAuditoria. */
+  async papeleraBorrar(ctx, d, usuario) {
+    if (usuario !== "Carlos") throw new ErrorAcademia("permission-denied", "Solo Carlos puede borrar definitivamente.");
+    if (!IDS_CLIP.test(String(d.id || ""))) throw malPedido("Falta el clip.");
+    await verificarPin(ctx, d.pin);
+    const { ref, data } = await cargarDoc(ctx, d.id);
+    if (!data.eliminado) throw malPedido("Ese clip no está en la papelera.");
+    if (data.origen === "archivo") {
+      let meta = null;
+      try { meta = await ctx.dbx.metadatos(data.dropboxId); }
+      catch (e) { if (e.codigo !== "not-found") throw e; }
+      if (meta) {
+        // Nunca se borra un archivo que no esté dentro de _papelera (p. ej. si alguien lo restauró a mano).
+        if (!C.enPapelera(meta.path_lower)) throw malPedido("Ese archivo ya no está en la papelera de Dropbox: no lo toco.");
+        await ctx.dbx.eliminar(meta.path_lower);
+      }
+    }
+    const com = await ref.collection("comentarios").get();
+    for (const x of com.docs) await ref.collection("comentarios").doc(x.id).delete();
+    await ref.delete();
+    await ctx.db.collection(COL_AUDITORIA).add({
+      accion: "borrado-definitivo", id: d.id, origen: data.origen, descripcion: data.descripcion || "",
+      nombreArchivo: data.nombreArchivo || "", eliminadoPor: data.eliminadoPor || "", por: usuario, en: ctx.ahora().toISOString(),
+    });
     return { ok: true };
   },
 
@@ -534,7 +670,7 @@ function origenPermitido(req) {
 }
 
 exports.academia = onCall(
-  { region: "europe-west1", timeoutSeconds: 120, memory: "512MiB", cors: true, secrets: [DROPBOX_REFRESH_TOKEN] },
+  { region: "europe-west1", timeoutSeconds: 120, memory: "512MiB", cors: true, secrets: [DROPBOX_REFRESH_TOKEN, ACADEMIA_PIN_CARLOS] },
   async (req) => {
     if (!origenPermitido(req)) throw new HttpsError("permission-denied", "Origen no permitido");
     const d = req.data || {};
@@ -543,6 +679,7 @@ exports.academia = onCall(
     const ctx = {
       db,
       dbx: crearDropbox({ refreshToken: DROPBOX_REFRESH_TOKEN.value() }),
+      pinCarlos: ACADEMIA_PIN_CARLOS.value(),
       ahora: () => new Date(),
       oembed: oembedReal,
     };
