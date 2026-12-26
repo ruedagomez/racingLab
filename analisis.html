@@ -664,6 +664,45 @@ tr.alt-row td:first-child{box-shadow:inset 3px 0 0 rgba(15,118,110,.55);}
 .ins-i{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font-size:11px;background:var(--i-card);border:1px solid var(--i-border);}
 .ins b{color:var(--i-text);font-weight:600;}
 
+/* ══ Previa compacta · segunda vuelta ══ */
+.cols-bullets{column-gap:30px;}
+.cols-bullets.c2{column-count:2;}
+.cols-bullets.c3{column-count:3;}
+.cols-bullets li{break-inside:avoid;}
+.vl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 22px;}
+.vl-grid .vlink-row{border-bottom:1px dashed var(--i-border2);}
+.ig3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch;}
+.ig3 .dcard{display:flex;flex-direction:column;}
+.ig3 .plist{flex:1;}
+.ig3 .prow{min-height:44px;}
+.ig3 .dcard-f{margin-top:auto;min-height:44px;}
+.prow.vacio .dors{visibility:hidden;}
+.prow.vacio .pname b{font-weight:400;font-style:italic;color:var(--i-muted);font-size:11.5px;}
+.ctr{margin-top:18px;padding-top:16px;border-top:1px dashed var(--i-border2);}
+.ctr-t{font-family:var(--f-display);font-size:15px;font-weight:800;letter-spacing:.2px;}
+.ctr-n{font-family:var(--f-mono);font-size:10.5px;color:var(--i-muted);margin:2px 0 12px;}
+.ctr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+.ctr-col{background:var(--i-card2);border:1px solid var(--i-border);border-radius:10px;padding:12px 16px 14px;min-width:0;}
+.ctr-col h4{font-family:var(--f-mono);font-size:9.5px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:var(--i-muted);margin:0 0 8px;}
+.ctr-sub{font-size:10.5px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--i-muted2);margin:10px 0 3px;}
+.ctr-sub:first-of-type{margin-top:0;}
+.ctr-ev{display:flex;gap:9px;align-items:baseline;font-size:12px;padding:2.5px 0;color:var(--i-muted2);}
+.ctr-ev .m{font-family:var(--f-mono);font-size:10.5px;min-width:32px;color:var(--i-muted);}
+.ctr-eq{font-family:var(--f-mono);font-size:10px;color:var(--i-muted);}
+.ctr-vacio{font-size:12px;color:var(--i-muted);font-style:italic;}
+.ctr-res{font-family:var(--f-display);font-size:16px;font-weight:800;color:var(--i-text);margin-bottom:6px;}
+/* Caja de la ida: sombreado propio para distinguirla de las 6 últimas */
+.lu-ida{background:color-mix(in srgb,var(--i-blue) 8%,var(--i-card));border:1px solid color-mix(in srgb,var(--i-blue) 38%,var(--i-border));border-radius:10px;padding:12px 16px 14px;margin-bottom:16px;box-shadow:var(--shadow-sm);}
+.lu-ida .lu-header{border-bottom-color:color-mix(in srgb,var(--i-blue) 28%,var(--i-border));}
+.lu-ida-tag{font-family:var(--f-mono);font-size:9.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#fff;background:var(--i-blue);border-radius:4px;padding:2px 7px;flex-shrink:0;}
+.lu-ida-nota{margin-left:auto;font-size:10.5px;color:var(--i-muted);}
+.lu-ida-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 32px;}
+.lu-ida .lu-sep{border-top:none;margin-top:0;padding-top:0;}
+.lu-ida .lu-sep + .lu-player{margin-top:0;}
+.ins-sub{font-family:var(--f-mono);font-size:10px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:var(--i-muted);margin:16px 0 8px;}
+@media(max-width:1100px){ .ig3{grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media(max-width:820px){ .ig3,.ctr-grid,.lu-ida-cols{grid-template-columns:minmax(0,1fr);} .cols-bullets.c2,.cols-bullets.c3{column-count:1;} .lu-ida-nota{display:none;} }
+
 /* Vídeos compactos */
 .video-grid.compact{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;}
 .video-grid.compact .video-placeholder{border-radius:7px;}
@@ -1977,6 +2016,45 @@ function snapshotStats(st, condicionPartido){
             verificarClasificacion: !!st.clasificacion?.verificarOficial, camposEditados: [] },
   };
 }
+/* ── Ida (segunda vuelta) ──────────────────────────────────────────────
+   rivalStats.ida lo calcula Marcelo: primer partido del rival contra nosotros
+   (convocatoria, goles, tarjetas) y la evolución de su plantilla desde entonces.
+   Aquí solo se congela en el informe, igual que el resto de datos de actas, y
+   se le añade lo que decía NUESTRO informe de esa jornada (fortalezas,
+   debilidades y plan). El post-partido no se usa (casi nunca está rellenado). */
+function snapshotIda(ida){
+  if(!ida) return null;
+  const mapJ = (arr, entra) => (arr||[]).map(p=>{
+    const min = (entra ? p.entroMin : p.salioMin) || '';
+    return { dorsal:p.dorsal||'', nombre:p.nombre||'', cambio: min ? (entra ? '<' : '>') : '', min,
+             ...(p.eventos&&p.eventos.length ? {ev:p.eventos} : {}) };
+  });
+  return {
+    jornadaN: ida.jornadaN, jornada: ida.jornada, codActa: ida.codActa||'',
+    cond: ida.cond||'', res: ida.res||'', marcador: ida.marcador||'',
+    local: ida.local||'', visitante: ida.visitante||'',
+    golesLocal: ida.golesLocal ?? 0, golesVisitante: ida.golesVisitante ?? 0,
+    titulares: mapJ(ida.titulares, false), suplentes: mapJ(ida.suplentes, true),
+    goles: (ida.goles||[]).map(g=>({ equipo:g.equipo||'', jugador:g.jugador||'', minuto:g.minuto||'', tipo:g.tipo||'G' })),
+    tarjetas: (ida.tarjetas||[]).map(t=>({ equipo:t.equipo||'', jugador:t.jugador||'', tipo:t.tipo||'A', minuto:t.minuto||'', staff:!!t.staff })),
+    evolucion: ida.evolucion || null,
+    informe: null,
+    snapshotEn: new Date().toISOString(),
+  };
+}
+async function aplicarIda(inf, st){
+  if(st && st.ida === undefined) return;   // Marcelo todavía sin la versión con «ida»: no se toca lo que hubiera
+  const ida = snapshotIda(st && st.ida);
+  if(!ida || !((parseInt(inf.jornada)||0) > ida.jornadaN)){ inf.ida = null; return; }   // la «ida» tiene que ser anterior a este partido
+  inf.ida = ida;
+  try{
+    const s = await getDoc(doc(db,'analisisInformes', informeId(ida.jornadaN)));
+    if(s.exists() && s.data().clubId === inf.clubId){
+      const x = s.data();
+      inf.ida.informe = { fortalezas: x.fortalezas||[], debilidades: x.debilidades||[], planPartido: x.planPartido||[] };
+    }
+  }catch(e){ console.error('[Ida] informe de la ida', e); }
+}
 function patronesToLines(p){
   if(!p) return [];
   const ved = o => o ? `${o.v}V ${o.e}E ${o.d}D` : '—';
@@ -2014,6 +2092,7 @@ function plantillaInforme(j){
     },
     planPartido: [],
     postPartido: emptyPostPartido(),
+    ida: null,   // primer partido del rival contra nosotros + evolución (se rellena desde rivalStats.ida)
     createdAt: new Date().toISOString(),
   };
 }
@@ -2035,6 +2114,7 @@ function hydrate(inf){
   out.arbitro.stats = { ...emptyArbitro().stats, ...(inf.arbitro?.stats||{}) };
   out.convocatorias = inf.convocatorias || [];
   out.datosMeta = inf.datosMeta || { fuente:'manual', camposEditados:[] };
+  out.ida = inf.ida || null;
   out.postPartido = { ...emptyPostPartido(), ...(inf.postPartido||{}) };
   if(!Array.isArray(out.postPartido.comportamiento)) out.postPartido.comportamiento = [];
   return out;
@@ -2053,6 +2133,7 @@ window.generarInforme = async function(n){
     data.datos = snap2.datos;
     data.convocatorias = snap2.convocatorias;
     data.datosMeta = snap2.meta;
+    await aplicarIda(data, st);
     try{ const rv = await videosRecientesRival(j.clubId, n); fusionarVideosVistos(data, rv.items); }
     catch(e){ console.error('[Generar] vídeos', e); }
     try{ data.jornada = data.jornada || n; await sincronizarSalidasAltas(data); }
@@ -3036,16 +3117,17 @@ function renderEditor(){
   </div>`;
   html += taBlock('ta-clasificacion','Clasificación','⚙ Se rellena solo desde las actas. Edítalo únicamente para corregir (R7: sanciones administrativas). Formato: <b>pos | equipo | pj | pts</b>',tableToLines(d.clasificacion,['pos','equipo','pj','pts']),true);
   html += taBlock('ta-racha','Racha · Partidos recientes','⚙ Se rellena solo desde las actas. Formato: <b>jornada | C/F | V/E/D | marcador | rival</b>',tableToLines(d.racha,['jornada','cond','res','marcador','rival']),true);
-  html += taBlock('ta-goleadores','Goleadores','⚙ Se rellena solo desde las actas (propias puertas excluidas, R3). El dorsal es el habitual del jugador en las alineaciones (el acta no lo publica en la tabla de goles). Formato: <b>dorsal | nombre | goles | penaltis</b>. En el informe se muestran los 6 primeros.',tableToLines(d.goleadores,COLS_GOL),true);
-  html += taBlock('ta-tarjJug','Tarjetas · Jugadores','⚙ Se rellena solo desde las actas. Formato: <b>dorsal | nombre | amarillas | dobles amarillas | rojas directas</b>. Las dos amarillas de una doble NO suman a la columna de amarillas. En el informe se muestran 8 filas ordenadas por amarillas, con 🟥 = roja directa + doble amarilla; un expulsado en el último partido sale siempre como baja aunque quede fuera de las 8. Con 4 amarillas se marca «al límite».',tableToLines(d.tarjetasJugadores,COLS_TARJ_JUG),true);
-  html += taBlock('ta-tarjStaff','Tarjetas · Cuerpo técnico','⚙ Se rellena solo desde las actas. R2: el staff nunca se mezcla con jugadores. Formato: <b>nombre | cargo | amarillas | dobles amarillas | rojas directas</b>',tableToLines(d.tarjetasStaff,COLS_TARJ_STAFF),true);
+  html += taBlock('ta-goleadores','Goleadores','⚙ Se rellena solo desde las actas (propias puertas excluidas, R3). El dorsal es el habitual del jugador en las alineaciones (el acta no lo publica en la tabla de goles). Formato: <b>dorsal | nombre | goles | penaltis</b>. En el informe se muestran los 5 primeros.',tableToLines(d.goleadores,COLS_GOL),true);
+  html += taBlock('ta-tarjJug','Tarjetas · Jugadores','⚙ Se rellena solo desde las actas. Formato: <b>dorsal | nombre | amarillas | dobles amarillas | rojas directas</b>. Las dos amarillas de una doble NO suman a la columna de amarillas. En el informe se muestran 5 filas ordenadas por amarillas, con 🟥 = roja directa + doble amarilla; un expulsado en el último partido (o un alta con tarjetas) sale siempre, ocupando una de las 5 filas. Con 4 amarillas se marca «al límite».',tableToLines(d.tarjetasJugadores,COLS_TARJ_JUG),true);
+  html += taBlock('ta-tarjStaff','Tarjetas · Cuerpo técnico','⚙ Se rellena solo desde las actas. R2: el staff nunca se mezcla con jugadores. Formato: <b>nombre | cargo | amarillas | dobles amarillas | rojas directas</b>. En el informe se muestran 5 filas.',tableToLines(d.tarjetasStaff,COLS_TARJ_STAFF),true);
   html += taBlock('ta-tarjOtros','Tarjetas · Otros / pendiente de confirmar','⚙ Se rellena solo desde las actas. R11: nombres de tarjetas que NO cruzaron con Alineaciones ni con Cuerpo técnico del acta — probablemente cuerpo técnico mal detectado, o un jugador con el nombre mal escrito. No cuentan en rojas del equipo, dashboard ni plantilla hasta confirmarlo. Si confirmas que es cuerpo técnico, dalo de alta en CUERPO_TECNICO (control interno) y recarga los datos. Formato: <b>nombre | amarillas | dobles amarillas | rojas directas</b>',tableToLines(d.tarjetasOtros,COLS_TARJ_OTROS),true);
 
   html += `<div class="ed-sec">02 · Formación</div>`;
   html += salidasEditorHtml(inf);
   html += altasEditorHtml(inf);
   html += taBlock('ta-convocatorias','Últimas convocatorias','⚙ Las últimas 6 se rellenan solas desde las actas, con todos los convocados (máximo 20) y los minutos de cambio. <b>El sistema NO viene en el acta</b>: añádelo tú al final de la cabecera para que se dibuje el campograma.<br/>Cabecera: <b>J28 | C | V | 3-1 | Montilla | 4-2-3-1</b> (sistema opcional → dibuja el campograma).<br/>Jugadores: <b>13 Ortiz Muñoz</b> · sale al 76: <b>8 Caballero &gt;76</b> · entra al 62: <b>22 Ariza &lt;62</b> · <b>--</b> separa titulares de suplentes.<br/>Goles y tarjetas del jugador (se rellenan solos desde las actas), entre llaves y con el minuto pegado: <b>9 Ruiz Gil &gt;63 {G23 P55 A70}</b> → <b>G</b> gol · <b>P</b> penalti · <b>O</b> propia puerta · <b>A</b> amarilla · <b>D</b> doble amarilla · <b>R</b> roja directa.<br/>Sin posición: el orden coloca el campograma (portero primero, luego líneas de atrás hacia delante, reparto uniforme). <b>Para formaciones no uniformes (rombos, etc.) añade la posición real tras "|"</b> — en cuanto un titular la lleva, TODOS se colocan por su etiqueta y el orden deja de importar: <b>13 Ortiz Muñoz | POR</b> · <b>8 Caballero &gt;76 | PIV</b>.<br/>Códigos: POR · LI CI CD LD (línea de 4) · CDI LIB CDD (línea de 3) · CAI CAD (carrileros) · PIV / PIVI PIVD (pivote único o doble) · MI MC MD (mediocentros) · BI BD (bandas) · MP (mediapunta/enganche) · EI ED (extremos) · DC / DCI DCD (delantero único o dos).<br/>Ejemplo rombo 1-4-4-2: POR, LI CI CD LD, PIV, BI BD, MP, DCI DCD.',convocatoriasToText(inf.convocatorias),true);
-  html += insightsConvocatoriasHtml(inf.convocatorias, true);
+  html += idaEditorHtml(inf);
+  html += insightsConvocatoriasHtml(inf.convocatorias, true, inf);
 
   html += `<div class="ed-sec">03 · Momentos del juego</div>`;
   MOMENTOS.forEach(b => html += bloqueEditorHtml(b));
@@ -3247,6 +3329,7 @@ window.confirmRecargar = async function(){
   currentInforme.datos.patronesRaw = snap2.datos.patronesRaw;
   currentInforme.datos.rankingsPos = snap2.datos.rankingsPos;
   currentInforme.datosMeta = { ...snap2.meta, camposEditados: editados };
+  await aplicarIda(currentInforme, st);
   try{ const rv = await videosRecientesRival(currentInforme.clubId, currentInforme.jornada); fusionarVideosVistos(currentInforme, rv.items); }
   catch(e){ console.error('[Recargar] vídeos', e); }
   try{ await sincronizarSalidasAltas(currentInforme); }
@@ -3306,6 +3389,7 @@ window.corregirRival = async function(){
   inf.colorRival = (nuevo && nuevo.color) || '';
   inf.datos = snap2.datos; inf.convocatorias = snap2.convocatorias;
   inf.bajas = []; inf.altas = [];   // eran del rival anterior
+  inf.ida = null; await aplicarIda(inf, st);   // la ida era la del rival anterior
   try{ await sincronizarSalidasAltas(inf); }catch(e){ console.error('[Rival] salidas/altas', e); }
   inf.datosMeta = { ...snap2.meta, camposEditados: [] };
   rivalPlayers = await loadRivalPlayers(inf.clubId);
@@ -3411,6 +3495,134 @@ function videoLinksReportHtml(links){
   return `<div class="video-section"><div class="video-label">Vídeos revisados</div>` +
     links.map(v=>`<a href="${esc(v.url)}" target="_blank" rel="noopener" class="vlink-row">🔗 ${esc(v.label)||esc(v.url)}</a>`).join('') +
     `</div>`;
+}
+/* Viñetas en 1, 2 o 3 columnas según cuántas haya (Visionado y Situación del rival). */
+function bulletsColsHtml(arr){
+  if(!arr || !arr.length) return bulletsHtml(arr);
+  const c = arr.length >= 6 ? 3 : arr.length >= 3 ? 2 : 1;
+  return `<ul class="cols-bullets c${c}">${arr.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+}
+function videoLinksGridHtml(links){
+  if(!links || !links.length) return '';
+  return `<div class="video-section"><div class="video-label">Vídeos revisados · ${links.length}</div><div class="vl-grid">` +
+    links.map(v=>`<a href="${esc(v.url)}" target="_blank" rel="noopener" class="vlink-row">🔗 ${esc(v.label)||esc(v.url)}</a>`).join('') +
+    `</div></div>`;
+}
+const eqCorto = id => id==='racing' ? 'Racing' : nombreEquipo(id);
+const minTxt = m => m ? `${esc(m)}′` : '—';
+
+/* Contraste con la ida: lo que decía NUESTRO informe de esa jornada frente a lo que pasó en el partido. */
+function contrasteIdaHtml(inf){
+  const ida = inf.ida; if(!ida) return '';
+  const i1 = ida.informe;
+  const bloques = [['Fortalezas que veíamos', i1 && i1.fortalezas], ['Debilidades a explotar', i1 && i1.debilidades], ['Plan de partido', i1 && i1.planPartido]]
+    .filter(b => (b[1]||[]).length);
+  const izq = bloques.length
+    ? bloques.map(([t,a])=>`<div class="ctr-sub">${t}</div>${bulletsHtml(a)}`).join('')
+    : `<div class="ctr-vacio">${i1 ? 'El informe de la ida no tiene fortalezas, debilidades ni plan escritos.' : 'No hay informe de la ida guardado para este rival.'}</div>`;
+  const eq = id => esc(eqCorto(id));
+  const goles = (ida.goles||[]).length
+    ? ida.goles.map(g=>`<div class="ctr-ev"><span class="m">${minTxt(g.minuto)}</span><span>⚽ <b>${esc(fmtNombre(g.jugador))}</b>${g.tipo==='P'?' · penalti':''}${g.tipo==='O'?` · en propia puerta, gol para ${eq(g.equipo)}`:` <span class="ctr-eq">${eq(g.equipo)}</span>`}</span></div>`).join('')
+    : `<div class="ctr-vacio">Sin goles.</div>`;
+  const tarj = (ida.tarjetas||[]).length
+    ? ida.tarjetas.map(t=>`<div class="ctr-ev"><span class="m">${minTxt(t.minuto)}</span><span>${t.tipo==='A'?'🟨':'🟥'} <b>${esc(fmtNombre(t.jugador))}</b>${t.tipo==='D'?' · doble amarilla':''}${t.staff?' · cuerpo técnico':''} <span class="ctr-eq">${eq(t.equipo)}</span></span></div>`).join('')
+    : `<div class="ctr-vacio">Sin tarjetas.</div>`;
+  return `<div class="ctr">
+    <div class="ctr-t">Contraste con la ida · ${esc(ida.jornada)}</div>
+    <div class="ctr-n">Lo que decía nuestro informe de aquel partido frente a lo que pasó</div>
+    <div class="ctr-grid">
+      <div class="ctr-col"><h4>Lo que decía nuestro informe</h4>${izq}</div>
+      <div class="ctr-col"><h4>Lo que pasó</h4>
+        <div class="ctr-res">${eq(ida.local)} ${esc(ida.golesLocal)}–${esc(ida.golesVisitante)} ${eq(ida.visitante)}</div>
+        <div class="ctr-sub">Goles</div>${goles}
+        <div class="ctr-sub">Tarjetas</div>${tarj}
+      </div>
+    </div>
+  </div>`;
+}
+
+/* Caja de la ida (Formación): su convocatoria en nuestro partido de la primera vuelta. */
+function idaBoxHtml(ida){
+  if(!ida) return '';
+  return `<div class="lu-ida">
+    <div class="lu-header"><span class="lu-ida-tag">Ida</span>${miniEscudo('racing')}
+      <span class="lu-title">${esc(ida.jornada)} · ${esc(ida.cond)} · ${esc(ida.marcador)} · ${esc(nombreEquipo('racing'))}</span>
+      <span class="lu-ida-nota">Convocatoria que usó en nuestro partido de la primera vuelta</span></div>
+    <div class="lu-ida-cols">
+      <div><div class="lu-sep">Titulares</div>${(ida.titulares||[]).map(p=>luPlayerHtml(p,true)).join('')}</div>
+      <div><div class="lu-sep">Suplentes</div>${(ida.suplentes||[]).map(p=>luPlayerHtml(p,false)).join('')}</div>
+    </div>
+  </div>`;
+}
+
+/* Evolución de la plantilla desde la ida. Los números los calcula Marcelo (rivalStats.ida.evolucion);
+   aquí solo se eligen los casos que merecen una frase y se redactan. Mínimo 3 partidos por tendencia. */
+function evolucionDesdeIda(inf){
+  const ida = inf && inf.ida, ev = ida && ida.evolucion;
+  if(!ev || !(ev.jugadores||[]).length || !ev.partidos) return [];
+  const N = ev.partidos, MIN = 3;
+  if(N < MIN) return [{ i:'ℹ️', t:`Solo ${N} partido${N===1?'':'s'} desde la ida (${ida.jornada}): aún no hay tendencias que contar.` }];
+  const J = [...ev.jugadores].sort((a,b)=>(parseInt(a.dorsal)||99)-(parseInt(b.dorsal)||99)), jor = n => 'J'+n;
+  const desde = ev.jornadas && ev.jornadas.length ? `${jor(ev.jornadas[0])}–${jor(ev.jornadas[ev.jornadas.length-1])}` : '';
+  const quien = p => `${p.dorsal ? 'El '+p.dorsal : 'El jugador'}${p.nombre ? ' ('+fmtNombre(p.nombre)+')' : ''}`;
+  const rolIda = p => p.ida==='T' ? 'titular en la ida' : 'suplente en la ida';
+  const antesIda = p => p.ida==='E' ? 'entró desde el banquillo' : p.ida==='B' ? 'suplente sin jugar' : 'no estaba convocado';
+  const sale = p => p.ida !== '-' && bajaDe(p.nombre);
+  const vivos = J.filter(p => !bajaDe(p.nombre));
+  const out = [], push = (i,t) => out.push({ i, t });
+
+  // Once de la ida: cuántos repiten en el último partido
+  const ult = (ev.repitenOnce||[])[ev.repitenOnce.length-1];
+  if(ult && ev.titularesIda >= 9)
+    push('🔁', `Del once de la ida repiten ${ult.repiten} de ${ev.titularesIda} en el último partido (${jor(ult.jornada)}).`);
+
+  // Titulares de la ida que no han salido del once desde entonces
+  const fijos = vivos.filter(p => p.ida==='T' && p.titularidades===N);
+  if(fijos.length)
+    push('⭐', `Titulares de la ida que lo han sido en los ${N} partidos desde entonces (${desde}): ${fijos.map(p=>p.dorsal+(p.nombre?' '+fmtNombre(p.nombre):'')).join(', ')}.`);
+
+  // Han entrado en el once desde la ida
+  vivos.filter(p => p.ida!=='T' && p.rachaTitular >= MIN).forEach(p=>{
+    push('📈', `${quien(p)} no fue titular en la ida (${antesIda(p)}) y lo es desde ${jor(p.rachaTitularDesde)} (${p.rachaTitular} partidos seguidos).`);
+  });
+
+  // Jugaron la ida y no han vuelto a jugar / a ser titulares
+  vivos.filter(p => p.ida==='T' || p.ida==='E').forEach(p=>{
+    const jugados = p.titularidades + p.entradas;
+    if(jugados === 0){
+      push('❗', p.noConvocado === N
+        ? `${quien(p)}, ${rolIda(p)}, no ha vuelto a ser convocado en los ${N} partidos desde entonces.`
+        : `${quien(p)}, ${rolIda(p)}, no ha vuelto a jugar: ha estado en ${N-p.noConvocado} de ${N} convocatorias, sin salir.`);
+    }else if(p.rachaSinJugar >= MIN){
+      push('❗', `${quien(p)}, ${rolIda(p)}, no ha vuelto a jugar desde ${jor(p.ultimaJornadaJugada)} (${p.rachaSinJugar} partidos)${p.rachaSinConvocar>=MIN?` y no va convocado desde ${jor(p.sinConvocarDesde)}`:''}.`);
+    }else if(p.ida==='T' && p.rachaNoTitular >= MIN){
+      push('📉', `${quien(p)}, ${rolIda(p)}, no ha vuelto a ser titular desde ${p.ultimaJornadaTitular ? jor(p.ultimaJornadaTitular) : 'la ida'} (${p.rachaNoTitular} partidos; ha entrado en ${p.entradas} de ${N}).`);
+    }
+  });
+
+  // Portero del informe
+  const pn = inf.portero && inf.portero.nombre;
+  if(pn){
+    const g = J.find(p => mismaPersona(p.nombre, pn));
+    if(g && g.ida !== 'T')
+      push('🧤', `El portero del informe (${fmtNombre(pn)}) no fue titular en la ida; lo ha sido en ${g.titularidades} de ${N} partidos desde entonces.`);
+  }
+
+  // Convocados en la ida que ya no están
+  const idos = J.filter(sale);
+  if(idos.length)
+    push('↗', `De la convocatoria de la ida ya no están: ${idos.map(p=>p.dorsal+(p.nombre?' '+fmtNombre(p.nombre):'')).join(', ')}.`);
+  return out;
+}
+function idaEditorHtml(inf){
+  const ida = inf.ida;
+  if(!ida && (parseInt(inf.jornada)||0) < 18) return '';
+  if(!ida) return `<div class="ed-block"><div class="ed-block-title">Ida · primera vuelta</div>
+    <div class="ed-hint" style="margin:0">Todavía no hay datos de la ida para este rival. Ejecuta Marcelo (stats_engine.py) y pulsa «↻ Recargar datos de actas».</div></div>`;
+  const i1 = ida.informe;
+  const tiene = i1 && ((i1.fortalezas||[]).length || (i1.debilidades||[]).length || (i1.planPartido||[]).length);
+  return `<div class="ed-block"><div class="ed-block-title">Ida · ${esc(ida.jornada)} · ${esc(eqCorto(ida.local))} ${esc(ida.golesLocal)}–${esc(ida.golesVisitante)} ${esc(eqCorto(ida.visitante))}</div>
+    <div class="ed-hint" style="margin:0">⚙ Se trae sola con «↻ Recargar datos de actas»; no se edita a mano. En el informe aparece la convocatoria de la ida (02 · Formación), su evolución desde entonces y, en «Situación del rival», el contraste con lo que decía nuestro informe de ese partido (fortalezas, debilidades y plan): ${tiene ? 'encontrados.' : '<b>el informe de la ida no tiene esos textos o no existe.</b>'} El post-partido no se usa.</div></div>`;
 }
 const MAX_CLIPS_VISIBLES = 8;
 function clipsHtml(clips, tag){
@@ -3658,24 +3870,28 @@ function analizarConvocatorias(convocatorias){
   if(incompleta) insights.push(incompleta);
   return insights;
 }
-function insightsConvocatoriasHtml(convocatorias, paraEditor){
+function insightsConvocatoriasHtml(convocatorias, paraEditor, inf){
   const insights = analizarConvocatorias(convocatorias);
-  if(!insights.length) return '';
+  const evo = evolucionDesdeIda(inf);
+  if(!insights.length && !evo.length) return '';
   const hint = paraEditor
     ? 'Generado a partir de las alineaciones de arriba. Cada tendencia exige un mínimo de 3 partidos; la excepción es «No completa la convocatoria», que avisa desde una sola jornada. Contrástalo antes de llevarlo al plan de partido.'
     : 'Patrones detectados cruzando titularidades, convocatorias y minutos de cambio. Mínimo 3 partidos por tendencia, salvo convocatorias incompletas (desde una jornada).';
+  const lista = arr => `<div class="insights">${arr.map(x=>`<div class="ins"><span class="ins-i">${x.i}</span><span>${esc(x.t)}</span></div>`).join('')}</div>`;
   return `<div class="icard" style="margin-top:14px;">
     <div class="subsection-title">Lectura automática de las convocatorias</div>
     <div class="ed-hint" style="margin-bottom:10px;">${hint}</div>
-    <div class="insights">${insights.map(x=>`<div class="ins"><span class="ins-i">${x.i}</span><span>${esc(x.t)}</span></div>`).join('')}</div>
+    ${insights.length ? lista(insights) : ''}
+    ${evo.length ? `<div class="ins-sub">Evolución desde la ida · ${esc(inf.ida.jornada)}${inf.ida.evolucion && inf.ida.evolucion.partidos ? ` · ${inf.ida.evolucion.partidos} partidos` : ''}</div>${lista(evo)}` : ''}
   </div>`;
 }
-function convCardHtml(c){
-  const pl = (p, tit) => { const bx = bajaDe(p.nombre); return `<div class="lu-player${tit?' titl':''}${bx?' sal':''}">
+const luPlayerHtml = (p, tit) => { const bx = bajaDe(p.nombre); return `<div class="lu-player${tit?' titl':''}${bx?' sal':''}">
     <span class="lu-dorsal">${esc(p.dorsal)}</span><span class="lu-player-name">${esc(fmtNombre(p.nombre))}${bx?`<span class="sal-dot" title="Ya no está en el equipo${bx.nota?': '+esc(bx.nota):''}">↗</span>`:''}</span>
     ${evIconsHtml(p.ev)}
     ${p.min?`<span class="sub-min ${p.cambio==='>'?'out':'in'}"><svg viewBox="0 0 10 10"><path d="M1 5h8M6 2l3 3-3 3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(p.min)}′</span>`:''}
   </div>`; };
+function convCardHtml(c){
+  const pl = luPlayerHtml;
   return `<div class="lu-card">
     <div class="lu-header"><span class="lu-badge" style="background:${RES_COLOR[c.res]||'var(--i-muted)'}">${esc(c.res)||'·'}</span>
       ${miniEscudo(c.rival)}
@@ -3877,31 +4093,39 @@ function tipoExpulsion(t){
   return 'expulsión';
 }
 
-const MAX_GOLEADORES = 6, MAX_TARJETAS = 8;
+const N_FILAS = 5;   // goleadores, tarjetas de jugadores y cuerpo técnico: 5 filas fijas cada una
 function dorsHtml(t){
   return `<span class="dors${t.dorsalVariable?' var':''}" ${t.dorsalVariable?'data-tip="Ha llevado más de un dorsal esta temporada: se muestra el más habitual"':''}>${esc(t.dorsal)||'·'}</span>`;
+}
+/* Rellena con filas vacías hasta N_FILAS para que las tres tarjetas midan lo mismo. */
+function filasConRelleno(filas, vacioTxt){
+  const out = [...filas];
+  while(out.length < N_FILAS) out.push(`<li class="prow vacio"><span class="dors">·</span><span class="pname"><b>${out.length===0 ? esc(vacioTxt||'') : '&nbsp;'}</b></span><span></span></li>`);
+  return out.join('');
 }
 function goleadoresCardHtml(d){
   const g = (d.goleadores||[]).filter(x=>(parseInt(x.goles)||0)>0);
   const conAutor = g.reduce((a,x)=>a+(parseInt(x.goles)||0),0);
   const r = d.resumen;
-  const vis = g.slice(0, MAX_GOLEADORES);
+  const vis = g.slice(0, N_FILAS);
   const max = Math.max(1, ...vis.map(x=>parseInt(x.goles)||0));
   const resto = g.length - vis.length;
-  return `<div class="dcard">
-    <div class="dcard-h"><span class="dcard-t">Goleadores</span>
-      <span class="dcard-m">${conAutor} con autor${r && r.gf>conAutor ? ` · ${r.gf-conAutor} sin autor en acta` : ''}</span></div>
-    ${vis.length ? `<ul class="plist">${vis.map(x=>{
-      const n = parseInt(x.goles)||0, p = parseInt(x.penaltis)||0, bx = bajaDe(x.nombre);
-      return `<li class="prow${bx?' sal':''}">${dorsHtml(x)}
+  const filas = vis.map(x=>{
+    const n = parseInt(x.goles)||0, p = parseInt(x.penaltis)||0, bx = bajaDe(x.nombre);
+    return `<li class="prow${bx?' sal':''}">${dorsHtml(x)}
         <span class="pname"><b>${esc(fmtNombre(x.nombre))}</b>${bx?pillSalida(bx):''}${p?`<span class="gbar-p">${p} de penalti</span>`:''}</span>
         <span class="gbar"><span class="gbar-track"><span class="gbar-fill" style="display:block;width:${n/max*100}%"></span></span><span class="gbar-n">${n}</span></span>
-      </li>`;}).join('')}</ul>` : `<div style="padding:14px 16px">${bulletsHtml([])}</div>`}
-    ${(()=>{ const gS = g.filter(x=>bajaDe(x.nombre)).reduce((a,x)=>a+(parseInt(x.goles)||0),0);
-      const partes = [];
-      if(resto>0) partes.push(`+${resto} jugador${resto>1?'es':''} más con gol`);
-      if(gS>0) partes.push(`${gS} de ${conAutor} goles con autor son de jugadores que ya no están`);
-      return partes.length ? `<div class="dcard-f">${partes.join(' · ')}</div>` : ''; })()}
+      </li>`;
+  });
+  const gS = g.filter(x=>bajaDe(x.nombre)).reduce((a,x)=>a+(parseInt(x.goles)||0),0);
+  const partes = [];
+  if(resto>0) partes.push(`+${resto} jugador${resto>1?'es':''} más con gol`);
+  if(gS>0) partes.push(`${gS} de ${conAutor} goles con autor son de jugadores que ya no están`);
+  return `<div class="dcard">
+    <div class="dcard-h"><span class="dcard-t">Goleadores</span>
+      <span class="dcard-m">${conAutor} con autor${r && r.gf>conAutor ? ` · ${r.gf-conAutor} sin autor` : ''}</span></div>
+    <ul class="plist">${filasConRelleno(filas, 'Sin goles registrados')}</ul>
+    <div class="dcard-f">${partes.length ? partes.join(' · ') : '&nbsp;'}</div>
   </div>`;
 }
 const amTotal = t => (parseInt(t.amarillas)||0) + (t._prev ? (parseInt(t._prev.amarillas)||0) : 0);
@@ -3927,7 +4151,7 @@ function tarjetaRowHtml(t, conDorsal){
   if(pv) tags.push(`${pillAlta(pv).replace('margin-left:7px;','')} <span class="tag" title="Amarillas del club anterior, sumadas en el contador">+${parseInt(pv.amarillas)||0} 🟨 en ${esc((CLUBS.find(c=>c.id===pv.origenClub)||{}).short||pv.origenNombre)}</span>`);
   const bx = conDorsal ? bajaDe(t.nombre) : null;
   if(bx) tags.push(pillSalida(bx).replace('margin-left:7px;',''));
-  else if(t.sancionado) tags.push(`<span class="tag baja">Baja próx. partido · ${tipoExpulsion(t)}</span>`);
+  else if(t.sancionado) tags.push(`<span class="tag baja" data-tip="Baja el próximo partido · ${tipoExpulsion(t)}">Baja · ${tipoExpulsion(t)}</span>`);
   else if(conDorsal && am>=4) tags.push('<span class="tag limite">⚠ Al límite</span>');
   if(t.sinCruzar) tags.push('<span class="tag revisar">Revisar nombre</span>');
   const desglose = exp ? `${parseInt(t.rojas)||0} roja directa · ${parseInt(t.dobles)||0} doble amarilla` : 'Sin expulsiones';
@@ -3940,26 +4164,32 @@ function tarjetaRowHtml(t, conDorsal){
     </span>
   </li>`;
 }
+/* Elige las N_FILAS filas visibles. Un sancionado para el próximo partido o un alta con tarjetas
+   acumuladas NO se pueden perder: ocupan fila y desplazan a los de menos amarillas. */
+function seleccionTarjetas(todas){
+  const oblig = todas.filter(t=>t.sancionado || t._prev);
+  const libres = todas.filter(t=>!(t.sancionado || t._prev));
+  const vis = oblig.length >= N_FILAS ? oblig : [...oblig, ...libres.slice(0, N_FILAS - oblig.length)];
+  return { vis: ordenTarjetas(vis), resto: todas.length - vis.length };
+}
 function tarjetasCardHtml(d){
   const todas = ordenTarjetas(tarjetasConAltas(d).filter(t=>(parseInt(t.amarillas)||0)+(parseInt(t.rojas)||0)+(parseInt(t.dobles)||0)>0 || t.sancionado || (t._prev && amTotal(t)>0)));
-  const vis = todas.slice(0, MAX_TARJETAS);
-  // Un sancionado o un alta con amarillas acumuladas no pueden quedar fuera por el recorte.
-  const extra = todas.slice(MAX_TARJETAS).filter(t=>t.sancionado || t._prev);   // ni un sancionado ni un alta con tarjetas se pierden en el recorte
-  const resto = todas.length - vis.length - extra.length;
+  const { vis, resto } = seleccionTarjetas(todas);
   const sumAm = todas.reduce((a,t)=>a+(parseInt(t.amarillas)||0),0);   // solo las de este club
   const sumEx = todas.reduce((a,t)=>a+(parseInt(t.rojas)||0)+(parseInt(t.dobles)||0),0);
   return `<div class="dcard">
     <div class="dcard-h"><span class="dcard-t">Tarjetas · Jugadores</span>
       <span class="dcard-m">${sumAm} 🟨 · ${sumEx} 🟥</span></div>
-    ${todas.length ? `<ul class="plist">${[...vis, ...extra].map(t=>tarjetaRowHtml(t,true)).join('')}</ul>` : `<div style="padding:14px 16px">${bulletsHtml([])}</div>`}
+    <ul class="plist">${filasConRelleno(vis.map(t=>tarjetaRowHtml(t,true)), 'Sin tarjetas')}</ul>
     <div class="dcard-f">${resto>0?`+${resto} jugador${resto>1?'es':''} más con tarjeta · `:''}🟥 = roja directa + doble amarilla. Las amarillas de una doble no cuentan en 🟨.</div>
   </div>`;
 }
 function staffCardHtml(d){
-  const s = ordenTarjetas(d.tarjetasStaff||[]);
-  if(!s.length) return '';
-  return `<div class="dcard"><div class="dcard-h"><span class="dcard-t">Tarjetas · Cuerpo técnico</span><span class="dcard-m">${s.length}</span></div>
-    <ul class="plist">${s.map(t=>tarjetaRowHtml(t,false)).join('')}</ul></div>`;
+  const todas = ordenTarjetas(d.tarjetasStaff||[]);
+  const { vis, resto } = seleccionTarjetas(todas);
+  return `<div class="dcard"><div class="dcard-h"><span class="dcard-t">Tarjetas · Cuerpo técnico</span><span class="dcard-m">${todas.length}</span></div>
+    <ul class="plist">${filasConRelleno(vis.map(t=>tarjetaRowHtml(t,false)), 'Sin tarjetas')}</ul>
+    <div class="dcard-f">${resto>0?`+${resto} más · `:''}🟥 = roja directa + doble amarilla.</div></div>`;
 }
 function otrosCardHtml(d){
   const o = d.tarjetasOtros||[];
@@ -4186,8 +4416,9 @@ window.openInforme = async function(iid){
     {id:'abp',      num:'05', nom:'ABP'},
     {id:'datos',    num:'06', nom:'Datos'},
     {id:'arbitro',  num:'07', nom:'Árbitro'},
-    {id:'plan',     num:'08', nom:'Plan de partido'},
-    {id:'post',     num:'09', nom:'Post-partido'},
+    {id:'portero',  num:'08', nom:'Portero rival'},
+    {id:'plan',     num:'09', nom:'Plan de partido'},
+    {id:'post',     num:'10', nom:'Post-partido'},
   ];
   document.getElementById('infSidebar').innerHTML = `
     <div class="inf-sb-header">
@@ -4217,10 +4448,8 @@ window.openInforme = async function(iid){
   <section class="inf-section" id="s-previa">
     <div class="sec-label">01 · Previa</div>
     <div class="sec-title">Contexto</div>
-    <div class="ig2" style="margin-bottom:14px;">
-      <div class="icard"><div class="subsection-title">Visionado</div>${bulletsHtml(inf.visionado)}${videoLinksReportHtml(inf.videosVistos)}</div>
-      <div class="icard"><div class="subsection-title">Situación del rival</div>${bulletsHtml(inf.contexto)}</div>
-    </div>
+    <div class="icard" style="margin-bottom:14px;"><div class="subsection-title">Visionado</div>${bulletsColsHtml(inf.visionado)}${videoLinksGridHtml(inf.videosVistos)}</div>
+    <div class="icard" style="margin-bottom:14px;"><div class="subsection-title">Situación del rival</div>${bulletsColsHtml(inf.contexto)}${contrasteIdaHtml(inf)}</div>
     <div class="ig2" style="margin-bottom:14px;">
       <div class="icard"><div class="subsection-title">Clasificación</div>${clasifTableHtml(d.clasificacion, inf.clubId)}</div>
       <div class="icard"><div class="subsection-title">Racha · Partidos recientes</div>
@@ -4232,21 +4461,25 @@ window.openInforme = async function(iid){
             <span class="form-cond">${esc(r.cond)}</span></div>`).join('') : bulletsHtml([])}
       </div>
     </div>
-    <div class="ig2" style="margin-bottom:14px;align-items:start;">
+    <div class="ig3" style="margin-bottom:14px;">
       ${goleadoresCardHtml(d)}
       ${tarjetasCardHtml(d)}
+      ${staffCardHtml(d)}
     </div>
-    ${(d.tarjetasStaff.length || d.tarjetasOtros?.length) ? `<div class="ig2" style="align-items:start;">${staffCardHtml(d)}${otrosCardHtml(d)}</div>` : ''}
+    ${d.tarjetasOtros?.length ? `<div style="margin-bottom:14px;">${otrosCardHtml(d)}</div>` : ''}
   </section>
 
   <section class="inf-section" id="s-formacion">
     <div class="sec-label">02 · Formación</div>
     <div class="sec-title">Alineaciones y sistema</div>
     ${pitches?`<div class="pitch-wrap">${pitches}</div>`:''}
+    ${inf.ida ? `<div class="subsection-title">Convocatoria en la ida</div>
+    ${evLeyendaHtml([...inf.convocatorias, inf.ida])}
+    ${idaBoxHtml(inf.ida)}` : ''}
     <div class="subsection-title">Últimas convocatorias</div>
-    ${evLeyendaHtml(inf.convocatorias)}
+    ${inf.ida ? '' : evLeyendaHtml(inf.convocatorias)}
     ${inf.convocatorias.length ? `<div class="lu-grid six">${inf.convocatorias.map(convCardHtml).join('')}</div>` : `<div class="icard">${bulletsHtml([])}</div>`}
-    ${insightsConvocatoriasHtml(inf.convocatorias)}
+    ${insightsConvocatoriasHtml(inf.convocatorias, false, inf)}
   </section>
 
   <section class="inf-section" id="s-plantilla">
