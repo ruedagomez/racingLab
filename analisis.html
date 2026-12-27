@@ -2061,7 +2061,7 @@ async function aplicarIda(inf, st){
       const x = s.data();
       inf.ida.informe = { fortalezas: x.fortalezas||[], debilidades: x.debilidades||[], planPartido: x.planPartido||[],
         // lo escrito en cada fase del juego (solo texto): se enseña en el editor para compararlo con lo que ves ahora
-        bloques: Object.fromEntries(MOMENTOS.map(m => [m.key, (((x.bloques||{})[m.key]||{}).items||[]).filter(Boolean)])) };
+        bloques: Object.fromEntries([...MOMENTOS, ...ABP].map(m => [m.key, (((x.bloques||{})[m.key]||{}).items||[]).filter(Boolean)])) };
     }
   }catch(e){ console.error('[Ida] informe de la ida', e); }
   try{   // vídeo(s) del partido de la ida: los que hay cargados en su acta
@@ -2890,16 +2890,16 @@ function taBlock(id, title, hint, value, mono){
     <textarea id="${id}" ${mono?'class="ta-mono"':''}>${esc(value)}</textarea>
   </div>`;
 }
-/* Solo en el editor, solo en las fases del juego: lo que se escribió en el informe de la ida, de solo lectura. */
+/* Solo en el editor, en las fases del juego y los ABP: lo que se escribió en el informe de la ida, de solo lectura. */
 function idaRefBloqueHtml(key){
   const ida = currentInforme && currentInforme.ida;
-  if(!ida || !MOMENTOS.some(m=>m.key===key)) return '';
+  if(!ida) return '';
   const bl = ida.informe && ida.informe.bloques;
   if(!bl) return `<div class="ida-ref"><div class="ida-ref-t">Informe de la ida · ${esc(ida.jornada)}</div>
     <div class="ida-ref-v">${ida.informe ? 'Pulsa «↻ Recargar datos de actas» para ver aquí lo que escribiste en la ida.' : 'No hay informe de la ida guardado para este rival.'}</div></div>`;
   const items = bl[key] || [];
   return `<div class="ida-ref"><div class="ida-ref-t">Informe de la ida · ${esc(ida.jornada)} <span>solo lectura</span></div>
-    ${items.length ? `<ul>${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : '<div class="ida-ref-v">No escribiste nada en esta fase.</div>'}</div>`;
+    ${items.length ? `<ul>${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : '<div class="ida-ref-v">No escribiste nada en este bloque.</div>'}</div>`;
 }
 function bloqueEditorHtml(b, hint){
   return `<div class="ed-block">
