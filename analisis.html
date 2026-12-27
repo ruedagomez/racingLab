@@ -4151,15 +4151,10 @@ function goleadoresCardHtml(d){
         <span class="gbar"><span class="gbar-track"><span class="gbar-fill" style="display:block;width:${n/max*100}%"></span></span><span class="gbar-n">${n}</span></span>
       </li>`;
   });
-  const gS = g.filter(x=>bajaDe(x.nombre)).reduce((a,x)=>a+(parseInt(x.goles)||0),0);
-  const partes = [];
-  if(resto>0) partes.push(`+${resto} jugador${resto>1?'es':''} más con gol`);
-  if(gS>0) partes.push(`${gS} de ${conAutor} goles con autor son de jugadores que ya no están`);
   return `<div class="dcard">
     <div class="dcard-h"><span class="dcard-t">Goleadores</span>
       <span class="dcard-m">${conAutor} con autor${r && r.gf>conAutor ? ` · ${r.gf-conAutor} sin autor` : ''}</span></div>
     <ul class="plist">${filasConRelleno(filas, 'Sin goles registrados')}</ul>
-    <div class="dcard-f">${partes.length ? partes.join(' · ') : '&nbsp;'}</div>
   </div>`;
 }
 const amTotal = t => (parseInt(t.amarillas)||0) + (t._prev ? (parseInt(t._prev.amarillas)||0) : 0);
@@ -4215,15 +4210,13 @@ function tarjetasCardHtml(d){
     <div class="dcard-h"><span class="dcard-t">Tarjetas · Jugadores</span>
       <span class="dcard-m">${sumAm} 🟨 · ${sumEx} 🟥</span></div>
     <ul class="plist">${filasConRelleno(vis.map(t=>tarjetaRowHtml(t,true)), 'Sin tarjetas')}</ul>
-    <div class="dcard-f">${resto>0?`+${resto} jugador${resto>1?'es':''} más con tarjeta · `:''}🟥 = roja directa + doble amarilla. Las amarillas de una doble no cuentan en 🟨.</div>
   </div>`;
 }
 function staffCardHtml(d){
   const todas = ordenTarjetas(d.tarjetasStaff||[]);
   const { vis, resto } = seleccionTarjetas(todas);
   return `<div class="dcard"><div class="dcard-h"><span class="dcard-t">Tarjetas · Cuerpo técnico</span><span class="dcard-m">${todas.length}</span></div>
-    <ul class="plist">${filasConRelleno(vis.map(t=>tarjetaRowHtml(t,false)), 'Sin tarjetas')}</ul>
-    <div class="dcard-f">${resto>0?`+${resto} más · `:''}🟥 = roja directa + doble amarilla.</div></div>`;
+    <ul class="plist">${filasConRelleno(vis.map(t=>tarjetaRowHtml(t,false)), 'Sin tarjetas')}</ul></div>`;
 }
 function otrosCardHtml(d){
   const o = d.tarjetasOtros||[];
