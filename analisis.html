@@ -1095,6 +1095,8 @@ const SIN_ACCESO_ANALISIS = [
   'Javier Romero',
   'Abraham Melgar',
   'Ramón Herrera',
+  'Javier Sampalo',
+  'Alejandro Villodres',
 ];
 const normAcceso = s => String(s||'').trim().toLowerCase()
   .normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ');
@@ -5037,7 +5039,7 @@ function pantallaIdentificacion(token, share, deviceId){
         <div class="ident-foot">
           <button class="btn btn-primary ident-go" id="identGo" disabled>Entrar al informe</button>
           <div class="ident-err" id="identErr"></div>
-          <div class="ident-warn">Cada nombre se puede usar desde un solo dispositivo. Si eliges un nombre que no es el tuyo, el acceso se bloquea y queda registrado con la hora y la ubicación.</div>
+          <div class="ident-warn"><b>Informe confidencial, solo para uso interno del club.</b> No compartas el enlace ni capturas con nadie: cada apertura queda registrada con tu nombre, la hora y la ubicación, para evitar filtraciones a rivales.<br/>Cada nombre se puede usar desde un solo dispositivo. Si eliges un nombre que no es el tuyo, el acceso se bloquea y queda registrado con la hora y la ubicación.</div>
         </div>
       </div>
     </div>`;
