@@ -353,6 +353,14 @@ img,svg,video{max-width:100%;}
 .video-placeholder.is-key .vp-label{font-weight:700;}
 .vp-key{position:absolute;top:7px;right:7px;z-index:3;display:flex;align-items:center;gap:4px;font-size:9px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;padding:3px 9px 3px 7px;border-radius:999px;background:linear-gradient(135deg,#f7d98a,#d6a23e);color:#3a2706;box-shadow:0 2px 8px rgba(0,0,0,.35);}
 .video-label .video-key-count{color:var(--i-amber);margin-left:6px;}
+.video-section-ref{padding:12px 14px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--i-green) 38%,var(--i-border2));background:color-mix(in srgb,var(--i-green) 7%,transparent);}
+.video-label-ref{color:var(--i-green);margin-bottom:3px;display:flex;align-items:center;gap:6px;}
+.video-ref-sub{font-size:11.5px;color:var(--i-muted);margin-bottom:10px;line-height:1.4;}
+.video-placeholder.is-ref{border-color:color-mix(in srgb,var(--i-green) 65%,var(--i-border2));box-shadow:0 0 0 1px color-mix(in srgb,var(--i-green) 30%,transparent);}
+.video-placeholder.is-ref .vp-play{background:rgba(10,140,88,.92);}
+.vp-ref{position:absolute;top:7px;left:7px;z-index:3;display:flex;align-items:center;gap:4px;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:#0a8c58;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35);}
+.video-grid.compact .vp-ref{display:flex;}
+.video-section-ref .clip-more{color:var(--i-green);}
 .vp-tag{position:absolute;top:8px;left:8px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:2px 7px;border-radius:3px;background:rgba(232,25,44,.8);color:#fff;z-index:2;}
 .inf-close{position:fixed;top:14px;right:16px;z-index:220;background:rgba(0,0,0,.55);color:#fff;border-radius:8px;padding:8px 15px;font-size:12px;font-weight:600;backdrop-filter:blur(4px);}
 /* Interruptor claro/oscuro DENTRO del informe: el del topbar queda tapado
@@ -3663,17 +3671,23 @@ function idaEditorHtml(inf){
 const MAX_CLIPS_VISIBLES = 8;
 function clipsHtml(clips, tag){
   if(!clips || !clips.length) return '';
-  // Los clips clave van primero (orden estable) y con un resaltado propio.
-  clips = [...clips.filter(c=>c.destacado), ...clips.filter(c=>!c.destacado)];
-  const nClave = clips.filter(c=>c.destacado).length;
-  const llave = c => c.destacado ? '<div class="vp-key" title="Clip clave de este bloque">★ Clave</div>' : '';
-  const tiles = clips.map((c,i)=> c.academia ? `
-      <div class="video-placeholder${i>=MAX_CLIPS_VISIBLES?' clip-hidden':''}${c.destacado?' is-key':''}" onclick="openAcademia('${esc(c.academia)}')"
+  /* Dos tipos de clip, dos lecturas distintas para el jugador:
+     · del rival (Dropbox / enlace): lo que hace el rival, para conocerlo.
+     · de La Academia: comportamientos de otros equipos que queremos llevar a cabo nosotros. */
+  const propios = clips.filter(c=>!c.academia), deAcademia = clips.filter(c=>c.academia);
+  const grupo = (lista, esRef) => {
+    // Los clips clave van primero (orden estable) y con un resaltado propio.
+    lista = [...lista.filter(c=>c.destacado), ...lista.filter(c=>!c.destacado)];
+    const nClave = lista.filter(c=>c.destacado).length;
+    const llave = c => c.destacado ? '<div class="vp-key" title="Clip clave de este bloque">★ Clave</div>' : '';
+    const etiqueta = esRef ? '<div class="vp-ref" title="Comportamiento que queremos llevar a cabo">✓ A replicar</div>' : `<div class="vp-tag">${esc(tag)}</div>`;
+    const tiles = lista.map((c,i)=> c.academia ? `
+      <div class="video-placeholder is-ref${i>=MAX_CLIPS_VISIBLES?' clip-hidden':''}${c.destacado?' is-key':''}" onclick="openAcademia('${esc(c.academia)}')"
            data-academia="${esc(c.academia)}">
         <div class="vp-overlay"></div>
         <div class="vp-play"><svg viewBox="0 0 10 10"><path d="M3 2l5 3-5 3z" fill="#fff"/></svg></div>
         ${llave(c)}
-        <div class="vp-tag">${esc(tag)}</div>
+        ${etiqueta}
         <div class="vp-label">${esc(c.label)||'Ver clip'}</div>
       </div>` : `
       <div class="video-placeholder${i>=MAX_CLIPS_VISIBLES?' clip-hidden':''}${c.destacado?' is-key':''}" onclick="openVideo('${esc(c.video)}')"
@@ -3681,13 +3695,20 @@ function clipsHtml(clips, tag){
         <div class="vp-overlay"></div>
         <div class="vp-play"><svg viewBox="0 0 10 10"><path d="M3 2l5 3-5 3z" fill="#fff"/></svg></div>
         ${llave(c)}
-        <div class="vp-tag">${esc(tag)}</div>
+        ${etiqueta}
         <div class="vp-label">${esc(c.label)||'Ver clip'}</div>
       </div>`).join('');
-  const extra = clips.length - MAX_CLIPS_VISIBLES;
-  return `<div class="video-section"><div class="video-label">Referencias en vídeo · ${clips.length}${nClave?`<span class="video-key-count">★ ${nClave} clave</span>`:''}</div>
-    <div class="video-grid compact">${tiles}</div>
-    ${extra>0?`<button class="clip-more" onclick="verMasClips(this)">Ver ${extra} clips más</button>`:''}</div>`;
+    const extra = lista.length - MAX_CLIPS_VISIBLES;
+    const clave = nClave ? `<span class="video-key-count">★ ${nClave} clave</span>` : '';
+    const cabecera = esRef
+      ? `<div class="video-label video-label-ref"><span>✓ Comportamientos a llevar a cabo · ${lista.length}</span>${clave}</div>
+         <div class="video-ref-sub">Así queremos jugarlo: referencias de otros equipos que debemos replicar.</div>`
+      : `<div class="video-label">${deAcademia.length ? 'Del rival' : 'Referencias en vídeo'} · ${lista.length}${clave}</div>`;
+    return `<div class="video-section${esRef?' video-section-ref':''}">${cabecera}
+      <div class="video-grid compact">${tiles}</div>
+      ${extra>0?`<button class="clip-more" onclick="verMasClips(this)">Ver ${extra} clips más</button>`:''}</div>`;
+  };
+  return (propios.length ? grupo(propios, false) : '') + (deAcademia.length ? grupo(deAcademia, true) : '');
 }
 function bloqueInformeHtml(b, inf){
   const data = inf.bloques?.[b.key] || {items:[],clips:[]};
